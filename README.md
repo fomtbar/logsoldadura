@@ -87,12 +87,19 @@ Sigue los mismos patrones que `scadaMtto`: un exe de PyInstaller, el watchdog, l
 
 Usa la misma infraestructura que scadaMtto/web, pero en Python: `http.server` de la stdlib + `pymssql`, en `python:3.12-slim`. Son los mismos 3 HTML de la app de pruebas.
 
-En el servidor, copiá la carpeta `web/` y, desde Git Bash:
+El proyecto es un repo git (rama `main`), igual que scadaMtto. En el servidor se clona una vez y después cada despliegue hace `git pull` solo. Desde Git Bash (o bash en Linux):
 
 ```bash
+git clone <url-del-repo> logSoldadura      # la primera vez
+cd logSoldadura/web
 ./deploy.sh            # la primera vez pide los datos y arma infraestructura/.env
 ./deploy.sh --setup    # para rehacer la configuracion
+./deploy.sh --sin-pull # sin tocar git (carpeta copiada a mano, o sin remoto)
 ```
+
+Para actualizar: en la laptop `git push`, en el servidor `./deploy.sh`. Si hay cambios locales sin commit en el servidor, el deploy se niega a seguir.
+
+**Probar en la laptop:** el mismo `./deploy.sh --sin-pull` funciona con Docker Desktop. Usa el puerto 3109, que no choca con la app de pruebas (8080) ni con scadaMtto (3108). En Windows, `host.docker.internal` resuelve a la IP de la LAN, así que un SQL Server publicado solo en 127.0.0.1 no pasa la prueba TCP del paso 1b.
 
 Cuando termina, queda en `http://<ip-del-servidor>:3109` (con `restart: always` y healthcheck sobre `/api/health`). Lo que hace `deploy.sh`:
 - prueba TCP a la base desde el host y desde un contenedor (por el problema de la subred Docker 172.17);
@@ -146,9 +153,15 @@ Las passwords quedan solo en `infraestructura/.env` (permisos 600, no se version
 - `.ps1` validados;
 - `preparar_pc.ps1 -Verificar` corre.
 
+**`deploy.sh` en la laptop:**
+- Se corrió completo con `--sin-pull` contra el SQL descartable, con dos logins distintos: `door_lector` para Mantenimiento y un lector solo de TB-L.
+- Resultado: build, healthcheck y prueba de humo OK.
+- Se saltó la prueba TCP del host del paso 1b (ver la nota de `host.docker.internal`).
+- Si TB-L conecta pero la consulta falla, ahora lo avisa.
+
 **No probado:**
 - contra los PLC reales y la base real;
-- el `deploy.sh` en el servidor;
+- el `deploy.sh` en el servidor y el flujo `git clone`/`pull` (todavía no hay remoto);
 - la tarea programada y el watchdog en una PC dedicada.
 
 **Pendiente de confirmar:** el emparejamiento panel → cuna de `/secuencia` da 0 en las secuencias probadas, igual que la app de la laptop. Esas secuencias caen en horarios sin log (laptop desconectada). Con el adquisidor corriendo continuo, hay que verificarlo con una secuencia reciente.
