@@ -1,0 +1,16 @@
+* text=auto
+
+# deploy.sh, dev.sh y build.sh corren con Git Bash o bash en Linux:
+# con CRLF fallan con "bad interpreter: /usr/bin/env bash^M".
+*.sh  text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+# cmd.exe y PowerShell 5.1 en la PC de adquisicion.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+*.zip  binary
+*.exe  binary
+*.png  binary
+*.pdf  binary

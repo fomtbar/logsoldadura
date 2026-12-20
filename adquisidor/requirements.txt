@@ -1,0 +1,5 @@
+# Adquisidor LogSoldadura - Python 3.15 (igual que scadaMtto)
+# Todo puro Python o ctypes: no requiere compilador ni ODBC en la PC de planta.
+python-tds==1.17.1      # SQL Server (protocolo TDS puro Python)
+python-snap7==3.1.2     # Siemens S7 (ctypes + snap7 embebido en el wheel)
+loguru==0.7.3           # logging rotativo

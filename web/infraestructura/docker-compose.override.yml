@@ -1,0 +1,12 @@
+# ==============================================================
+#  docker-compose.override.yml  -  SOLO DESARROLLO (./dev.sh)
+#  En produccion NO va: deploy.sh usa -f docker-compose.yml.
+#  El codigo se monta: al cambiar un HTML alcanza con recargar;
+#  al cambiar un .py, ./dev.sh restart.
+# ==============================================================
+services:
+  app:
+    image: logsoldweb/web:dev
+    volumes:
+      - ../app:/app:ro
+    restart: "no"

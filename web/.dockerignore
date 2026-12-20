@@ -1,0 +1,4 @@
+infraestructura/
+deploy.log
+*.md
+**/__pycache__

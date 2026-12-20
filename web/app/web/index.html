@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log de soldadura US</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --txt: #1d2330; --sub: #5d6677; --linea: #dde1e8;
+    --acento: #1f6feb; --ok: #1a7f37; --mal: #cf222e; --aviso: #b26b00;
+    --c0: #e6f4ea; --c1: #fff4d6; --c2: #ffe2c2; --c3: #ffc9c9; --vacio: #f0f1f4;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--txt); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--panel);
+           border-bottom: 1px solid var(--linea); position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; }
+  main { padding: 16px 20px; display: grid; gap: 16px; max-width: 1500px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; padding: 14px 16px; }
+  .panel h2 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 10px; align-items: baseline; }
+  .panel h2 small { font-weight: normal; color: var(--sub); }
+  label { color: var(--sub); font-size: 13px; }
+  select, button, input { font: inherit; padding: 5px 8px; border: 1px solid var(--linea); border-radius: 6px; background: #fff; }
+  .rango.activo input { border-color: var(--acento); outline: 1px solid var(--acento); }
+  .rango button { padding: 5px 7px; }
+  button { cursor: pointer; }
+  button.prim { background: var(--acento); color: #fff; border-color: var(--acento); }
+  .estado { display: flex; gap: 12px; flex-wrap: wrap; }
+  .tarjeta { border: 1px solid var(--linea); border-radius: 8px; padding: 10px 12px; min-width: 260px; flex: 1; }
+  .tarjeta b { font-size: 15px; }
+  .punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .on { background: var(--ok); } .off { background: var(--mal); }
+  .err { color: var(--mal); font-size: 12px; margin-top: 4px; word-break: break-word; }
+  .kv { color: var(--sub); font-size: 12px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 5px 8px; border-bottom: 1px solid var(--linea); text-align: right; white-space: nowrap; }
+  th { color: var(--sub); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--panel); }
+  td.izq, th.izq { text-align: left; }
+  tr.clic { cursor: pointer; } tr.clic:hover td { background: #f3f7ff; }
+  tr.sel td { background: #e8f0fe !important; }
+  .scroll { max-height: 420px; overflow: auto; }
+  .mal { color: var(--mal); font-weight: 600; } .aviso { color: var(--aviso); font-weight: 600; }
+  .mapa td { text-align: center; min-width: 58px; cursor: pointer; border: 2px solid #fff; border-radius: 4px; }
+  .mapa td.cab { background: none; cursor: default; font-weight: 600; color: var(--sub); text-align: left; }
+  .mapa td.vacio { background: var(--vacio); color: #aab; cursor: default; }
+  .mapa td.r0 { background: var(--c0); } .mapa td.r1 { background: var(--c1); }
+  .mapa td.r2 { background: var(--c2); } .mapa td.r3 { background: var(--c3); }
+  .mapa td.to { outline: 2px solid var(--mal); outline-offset: -2px; }
+  .mapa td.sel { box-shadow: inset 0 0 0 2px var(--acento); }
+  .mapa small { display: block; font-size: 11px; color: var(--sub); }
+  .leyenda { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--sub); margin-top: 8px; }
+  .leyenda span i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -3px; margin-right: 4px; }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1000px) { .dos { grid-template-columns: 1fr; } }
+  canvas { width: 100%; height: 260px; display: block; }
+  .stats { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; margin-bottom: 6px; }
+  .stats span { color: var(--sub); } .stats b { color: var(--txt); }
+  .vacio-msg { color: var(--sub); padding: 12px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Log de soldadura US</h1>
+  <label>Línea <select id="fLinea"><option value="">Todas</option></select></label>
+  <label>Receta <select id="fReceta"><option value="">Todas</option></select></label>
+  <span class="rango" title="Fecha real de soldadura. Sin hora: Desde = 00:00, Hasta = ahora (o 23:59 si no es hoy).">
+    <label>Desde <input id="fDesde" type="date"> <input id="fDesdeH" type="time" title="opcional (vacío = 00:00)"></label>
+    <label>Hasta <input id="fHasta" type="date"> <input id="fHastaH" type="time" title="opcional (vacío = ahora / fin del día)"></label>
+    <button data-dias="0" title="Solo hoy">Hoy</button>
+    <button data-dias="7">7 d</button>
+    <button data-dias="30">30 d</button>
+    <button data-dias="todo" title="Sin límite de fecha">Todo</button>
+  </span>
+  <button id="bAct">Actualizar</button>
+  <button id="bCsv" class="prim">Exportar CSV</button>
+  <a href="/analisis" style="color:var(--acento);text-decoration:none;font-weight:600">Análisis →</a>
+  <a href="/secuencia" style="color:var(--acento);text-decoration:none;font-weight:600">Secuencia →</a>
+  <span class="kv" id="hora"></span>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Estado de la adquisición</h2>
+    <div class="estado" id="estado"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Resumen por receta <small>clic en una fila para ver sus puntos · clic de nuevo para soltarla</small>
+      <button id="bVerTodas" hidden style="margin-left:auto"></button></h2>
+    <div class="scroll"><table id="tResumen"></table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Mapa cabezal × punto <small id="mapaSub">elegí una línea y una receta</small></h2>
+    <div id="mapa"></div>
+    <div class="leyenda">
+      <span>Color = mediana del punto comparada con la mediana de todos los puntos de la receta:</span>
+      <span><i style="background:var(--c0)"></i>normal (&lt;1,25×)</span>
+      <span><i style="background:var(--c1)"></i>1,25–1,5×</span>
+      <span><i style="background:var(--c2)"></i>1,5–2×</span>
+      <span><i style="background:var(--c3)"></i>&gt;2×</span>
+      <span><i style="background:#fff;outline:2px solid var(--mal);outline-offset:-2px"></i>tuvo timeouts</span>
+    </div>
+  </section>
+
+  <section class="dos">
+    <div class="panel">
+      <h2>Evolución del punto <small id="serieSub">clic en una celda del mapa</small></h2>
+      <div class="stats" id="serieStats"></div>
+      <canvas id="cSerie"></canvas>
+    </div>
+    <div class="panel">
+      <h2>Últimas cunas <small>clic para ver el detalle</small></h2>
+      <div class="scroll"><table id="tCunas"></table></div>
+    </div>
+  </section>
+
+  <section class="panel" id="pDetalle" hidden>
+    <h2>Detalle de la cuna <small id="detSub"></small></h2>
+    <div id="detalle"></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const TIMEOUT_MS = 6900;
+let RECETAS = {};          // {linea: {num: nombre}}
+let selCelda = null;
+
+let verTodas = false;      // resumen: con una receta elegida, mostrar igual todas las filas
+
+// Fechas locales 'AAAA-MM-DD'
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const hoy = () => iso(new Date());
+
+// Desde: fecha sola = 00:00 (el servidor lo toma asi). Con hora: desde esa hora.
+// Hasta: si es hoy y sin hora = ahora (no se manda limite, entran las cunas nuevas).
+//        otro dia sin hora = fin de ese dia. Con hora: hasta ese minuto.
+function rango() {
+  const d = $('#fDesde').value, dh = $('#fDesdeH').value;
+  const h = $('#fHasta').value, hh = $('#fHastaH').value;
+  return {
+    desde: d ? (dh ? `${d}T${dh}` : d) : '',
+    hasta: h ? (hh ? `${h}T${hh}` : (h >= hoy() ? '' : h)) : '',
+  };
+}
+function filtros(extra = {}) {
+  const p = new URLSearchParams({ linea: $('#fLinea').value, receta: $('#fReceta').value,
+                                  dias: '0', ...rango(), ...extra });
+  return p.toString();
+}
+// Botones rapidos: Hoy / 7 d / 30 d desde las 00:00 hasta ahora; Todo sin limite
+function ponerRango(dias) {
+  const d = new Date();
+  if (dias === 'todo') $('#fDesde').value = '';
+  else { d.setDate(d.getDate() - +dias); $('#fDesde').value = iso(d); }
+  $('#fHasta').value = hoy();
+  $('#fDesdeH').value = ''; $('#fHastaH').value = '';
+  hastaEsHoy = true;
+}
+let hastaEsHoy = true;     // Hasta puesto por los botones: si pasa la medianoche, sigue siendo "hoy"
+async function api(ruta, extra) {
+  const r = await fetch(`/api/${ruta}?${filtros(extra)}`);
+  if (!r.ok) throw new Error(`${ruta}: ${r.status}`);
+  return r.json();
+}
+function nombreReceta(linea, n) {
+  const nom = (RECETAS[linea] || {})[n];
+  return nom ? `${n} · ${nom}` : `${n}`;
+}
+const ms = v => v == null ? '–' : v.toLocaleString('es-AR');
+const seg = v => v == null ? '–' : (v / 1000).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s';
+const fecha = f => f ? f.replace('T', ' ').slice(0, 19) : '–';
+
+// Reloj del PLC: desfase = hora PC - hora PLC (se mide con una cuna leída en vivo)
+function reloj(s) {
+  if (s == null) return '<span class="aviso">Reloj PLC: sin medir todavía (fechas = hora de lectura hasta la próxima cuna)</span>';
+  const a = Math.abs(s);
+  if (a < 60) return 'Reloj PLC: en hora';
+  const d = Math.floor(a / 86400), h = Math.floor(a % 86400 / 3600), m = Math.round(a % 3600 / 60);
+  const txt = (d ? `${d.toLocaleString('es-AR')} d ` : '') + `${h} h ${m} min`;
+  return `Reloj PLC ${s > 0 ? 'atrasado' : 'adelantado'} ${txt} <span title="Las fechas se corrigen solas. Conviene poner en hora el PLC.">(corregido)</span>`;
+}
+
+// ---------- estado ----------
+async function cargarEstado() {
+  const r = await fetch('/api/estado'); const d = await r.json();
+  RECETAS = d.recetas || {};
+  $('#hora').textContent = 'Servidor: ' + fecha(d.ahora);
+  const selL = $('#fLinea');
+  if (selL.options.length === 1) {
+    d.lineas.forEach(l => selL.add(new Option(l.linea, l.linea)));
+  }
+  $('#estado').innerHTML = d.lineas.map(l => `
+    <div class="tarjeta">
+      <b><span class="punto ${l.conectado ? 'on' : 'off'}"></span>${l.linea}</b>
+      <span class="kv"> ${l.ip} · DB${l.db}</span>
+      <div class="kv">Cunas en la base: <b>${l.cunas_base}</b> · nTotalRegs PLC: ${l.total_plc ?? '–'}
+        · nuevas en esta sesión: ${l.nuevas_sesion}</div>
+      <div class="kv">Adquisidor: ${l.equipo || '–'} · último reporte ${fecha(l.actualizado)}
+        ${l.pendientes ? ` · <span class="aviso">sin enviar: ${l.pendientes}</span>` : ''}</div>
+      <div class="kv">Última lectura: ${fecha(l.ultima_lectura)}
+        ${l.perdidas ? ` · <span class="mal">perdidas: ${l.perdidas}</span>` : ''}
+        ${l.inconsistencias ? ` · reintentos: ${l.inconsistencias}` : ''}</div>
+      <div class="kv">${reloj(l.desfase_s)}</div>
+      ${l.error ? `<div class="err">${l.error}</div>` : ''}
+    </div>`).join('');
+}
+
+// ---------- resumen ----------
+async function cargarResumen() {
+  // El resumen se pide SIN filtro de linea/receta: siempre estan todas las filas del periodo.
+  const todas = await api('resumen', { linea: '', receta: '' });
+  const linea = $('#fLinea').value, receta = $('#fReceta').value;
+  // Desplegable de recetas: las de la linea elegida (o todas)
+  const deLinea = linea ? todas.filter(f => f.linea === linea) : todas;
+  const selR = $('#fReceta');
+  const nums = [...new Set(deLinea.map(f => f.receta))].sort((a, b) => a - b);
+  selR.innerHTML = '<option value="">Todas</option>' +
+    nums.map(n => `<option value="${n}">${nombreReceta(linea || deLinea.find(f => f.receta === n).linea, n)}</option>`).join('');
+  if (receta !== '') {
+    if (!nums.includes(+receta)) selR.add(new Option(nombreReceta(linea, receta) + ' (sin cunas)', receta));
+    selR.value = receta;
+  }
+  const esSel = f => (!linea || f.linea === linea) && receta !== '' && String(f.receta) === receta;
+  const haySel = receta !== '';
+  // Con una receta elegida: solo esa fila, salvo que pidan ver todas
+  const filas = haySel && !verTodas ? deLinea.filter(esSel) : deLinea;
+  const btn = $('#bVerTodas');
+  btn.hidden = !haySel;
+  btn.textContent = verTodas ? 'Colapsar' : `Ver todas (${deLinea.length})`;
+  if (!filas.length) { $('#tResumen').innerHTML = '<tr><td class="izq vacio-msg">Sin cunas en el período.</td></tr>'; return; }
+  $('#tResumen').innerHTML = `<tr><th class="izq">Línea</th><th class="izq">Receta</th><th>Cunas</th>
+      <th>Total prom.</th><th>Total p90</th><th>Cunas c/ timeout</th><th>Timeouts</th>
+      <th>Faltantes</th><th>Extras</th><th>Resoldadas</th><th class="izq">Última</th></tr>` +
+    filas.map(f => `<tr class="clic ${esSel(f) ? 'sel' : ''}"
+        data-l="${f.linea}" data-r="${f.receta}">
+      <td class="izq">${f.linea}</td><td class="izq">${nombreReceta(f.linea, f.receta)}</td><td>${f.n}</td>
+      <td>${seg(f.prom_total)}</td><td>${seg(f.p90_total)}</td>
+      <td class="${f.cunas_timeout ? 'mal' : ''}">${f.cunas_timeout} (${Math.round(100 * f.cunas_timeout / f.n)}%)</td>
+      <td class="${f.timeouts ? 'mal' : ''}">${f.timeouts}</td>
+      <td class="${f.faltantes ? 'aviso' : ''}">${f.faltantes}</td>
+      <td class="${f.extras ? 'aviso' : ''}">${f.extras}</td>
+      <td>${f.resoldadas}</td><td class="izq">${fecha(f.ultima)}</td></tr>`).join('');
+  document.querySelectorAll('#tResumen tr.clic').forEach(tr => tr.onclick = () => {
+    if (tr.classList.contains('sel')) {
+      $('#fReceta').value = '';                  // clic en la elegida: la suelta
+    } else {
+      $('#fLinea').value = tr.dataset.l; $('#fReceta').value = tr.dataset.r;
+      verTodas = false;                          // elegir: queda esa y el resto colapsado
+    }
+    selCelda = null; refrescar();
+  });
+}
+
+// ---------- mapa ----------
+async function cargarMapa() {
+  const linea = $('#fLinea').value, receta = $('#fReceta').value;
+  if (!linea || receta === '') {
+    $('#mapa').innerHTML = '<div class="vacio-msg">Elegí una línea y una receta (o hacé clic en el resumen).</div>';
+    $('#mapaSub').textContent = 'elegí una línea y una receta'; return;
+  }
+  const d = await api('mapa');
+  $('#mapaSub').textContent = `${linea} · receta ${nombreReceta(linea, receta)} · ${d.n_cunas} cunas · mediana general ${ms(d.ref_p50)} ms`;
+  const idx = {}; d.celdas.forEach(c => idx[`${c.cab}-${c.pto}`] = c);
+  let h = '<table class="mapa"><tr><td class="cab"></td>';
+  for (let p = 0; p < 15; p++) h += `<td class="cab" style="text-align:center">P${p}</td>`;
+  h += '</tr>';
+  for (let c = 1; c <= 4; c++) {
+    h += `<tr><td class="cab">C${c}</td>`;
+    for (let p = 0; p < 15; p++) {
+      const x = idx[`${c}-${p}`];
+      if (!x) { h += '<td class="vacio">·</td>'; continue; }
+      const cls = x.ratio < 1.25 ? 'r0' : x.ratio < 1.5 ? 'r1' : x.ratio < 2 ? 'r2' : 'r3';
+      const sel = selCelda && selCelda.cab === c && selCelda.pto === p ? 'sel' : '';
+      h += `<td class="${cls} ${x.timeouts ? 'to' : ''} ${sel}" data-c="${c}" data-p="${p}"
+              title="n=${x.n} · min ${x.min} · p50 ${x.p50} · p90 ${x.p90} · max ${x.max} · desv ${x.desv} · timeouts ${x.timeouts}${x.n_falta ? ' · sin tiempo en ' + x.n_falta + ' cunas' : ''}">
+              ${ms(x.p50)}<small>p90 ${ms(x.p90)}${x.timeouts ? ' · ' + x.timeouts + ' TO' : ''}</small></td>`;
+    }
+    h += '</tr>';
+  }
+  $('#mapa').innerHTML = h + '</table>';
+  document.querySelectorAll('#mapa td[data-c]').forEach(td => td.onclick = () => {
+    selCelda = { cab: +td.dataset.c, pto: +td.dataset.p, stats: idx[`${td.dataset.c}-${td.dataset.p}`] };
+    document.querySelectorAll('#mapa td.sel').forEach(x => x.classList.remove('sel'));
+    td.classList.add('sel'); cargarSerie();
+  });
+}
+
+// ---------- serie de un punto ----------
+async function cargarSerie() {
+  const cv = $('#cSerie'), ctx = cv.getContext('2d');
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  if (!selCelda) { $('#serieStats').innerHTML = ''; return; }
+  const s = selCelda.stats;
+  $('#serieSub').textContent = `C${selCelda.cab} · P${selCelda.pto}`;
+  $('#serieStats').innerHTML = s ? `<span>n <b>${s.n}</b></span><span>min <b>${ms(s.min)}</b></span>
+     <span>p50 <b>${ms(s.p50)}</b></span><span>p90 <b>${ms(s.p90)}</b></span><span>max <b>${ms(s.max)}</b></span>
+     <span>desv <b>${ms(s.desv)}</b></span><span>timeouts <b class="${s.timeouts ? 'mal' : ''}">${s.timeouts}</b></span>` : '';
+  const datos = await api('serie', { cab: selCelda.cab, pto: selCelda.pto });
+  if (!datos.length) return;
+  const m = { l: 52, r: 10, t: 10, b: 24 };
+  const vmax = Math.max(TIMEOUT_MS * 1.05, ...datos.map(d => d.ms)) , vmin = 0;
+  const X = i => m.l + (datos.length === 1 ? 0 : i * (W - m.l - m.r) / (datos.length - 1));
+  const Y = v => m.t + (1 - (v - vmin) / (vmax - vmin)) * (H - m.t - m.b);
+  ctx.font = '11px Segoe UI, sans-serif'; ctx.fillStyle = '#5d6677'; ctx.strokeStyle = '#dde1e8'; ctx.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const v = vmin + k * (vmax - vmin) / 4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(W - m.r, y); ctx.stroke();
+    ctx.fillText(Math.round(v) + ' ms', 4, y + 4);
+  }
+  ctx.strokeStyle = '#cf222e'; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(m.l, Y(TIMEOUT_MS)); ctx.lineTo(W - m.r, Y(TIMEOUT_MS)); ctx.stroke();
+  ctx.setLineDash([]); ctx.fillStyle = '#cf222e'; ctx.fillText('timeout', W - m.r - 44, Y(TIMEOUT_MS) - 4);
+  ctx.strokeStyle = '#1f6feb'; ctx.lineWidth = 1.5; ctx.beginPath();
+  datos.forEach((d, i) => i ? ctx.lineTo(X(i), Y(d.ms)) : ctx.moveTo(X(i), Y(d.ms))); ctx.stroke();
+  datos.forEach((d, i) => { ctx.fillStyle = d.ms >= TIMEOUT_MS ? '#cf222e' : '#1f6feb';
+    ctx.beginPath(); ctx.arc(X(i), Y(d.ms), 2.5, 0, 7); ctx.fill(); });
+  ctx.fillStyle = '#5d6677';
+  ctx.fillText(fecha(datos[0].fecha), m.l, H - 6);
+  const fin = fecha(datos[datos.length - 1].fecha); ctx.fillText(fin, W - m.r - ctx.measureText(fin).width, H - 6);
+}
+
+// ---------- cunas ----------
+async function cargarCunas() {
+  const filas = await api('cunas', { limit: 200 });
+  if (!filas.length) { $('#tCunas').innerHTML = '<tr><td class="izq vacio-msg">Sin cunas.</td></tr>'; return; }
+  $('#tCunas').innerHTML = `<tr><th class="izq">Fecha</th><th class="izq">Línea</th><th>Nro</th><th class="izq">Receta</th>
+      <th>Total</th><th>TO</th><th>Falt.</th><th>Extras</th><th>Ciclos</th></tr>` +
+    filas.map(f => `<tr class="clic" data-id="${f.id}"><td class="izq">${fecha(f.fecha)}</td><td class="izq">${f.linea}</td>
+      <td>${f.nro}</td><td class="izq">${nombreReceta(f.linea, f.receta)}</td><td>${seg(f.total_ms)}</td>
+      <td class="${f.timeouts ? 'mal' : ''}">${f.timeouts}</td><td class="${f.faltantes ? 'aviso' : ''}">${f.faltantes}</td>
+      <td class="${f.extras ? 'aviso' : ''}">${f.extras}</td><td>${f.ciclos}</td></tr>`).join('');
+  document.querySelectorAll('#tCunas tr.clic').forEach(tr => tr.onclick = () => verCuna(tr.dataset.id));
+}
+
+async function verCuna(id) {
+  const r = await fetch('/api/cuna?id=' + id); const c = await r.json();
+  $('#pDetalle').hidden = false;
+  $('#detSub').textContent = `${c.linea} · nro ${c.nro} · soldada ${fecha(c.fecha_real || c.leido)} · leída ${fecha(c.leido)} (reloj PLC ${fecha(c.fecha)}) · receta ${nombreReceta(c.linea, c.receta)} · total ${seg(c.total_ms)} · ciclos ${c.ciclos}`;
+  let h = '<table class="mapa"><tr><td class="cab"></td>';
+  for (let p = 0; p < 15; p++) h += `<td class="cab" style="text-align:center">P${p}</td>`;
+  h += '<td class="cab">Puntos OK / receta</td></tr>';
+  for (let k = 0; k < 4; k++) {
+    h += `<tr><td class="cab">C${k + 1}</td>`;
+    for (let p = 0; p < 15; p++) {
+      const v = c.tiempos[k][p];
+      const enRec = p < c.pts_rec[k];
+      if (!v) h += `<td class="${enRec ? 'r3' : 'vacio'}" style="cursor:default">${enRec ? 'falta' : '·'}</td>`;
+      else h += `<td class="${v >= TIMEOUT_MS ? 'r3 to' : 'r0'}" style="cursor:default">${ms(v)}</td>`;
+    }
+    h += `<td class="cab ${c.pts_ok[k] < c.pts_rec[k] ? 'mal' : ''}">${c.pts_ok[k]} / ${c.pts_rec[k]}</td></tr>`;
+  }
+  $('#detalle').innerHTML = h + '</table>';
+  $('#pDetalle').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ---------- general ----------
+// Cambios de filtro seguidos: solo se dibuja la ultima consulta (evita que una vieja pise a la nueva)
+let nRef = 0, tRef = null;
+async function refrescar() {
+  const yo = ++nRef;
+  try {
+    await cargarEstado(); if (yo !== nRef) return;
+    await cargarResumen(); if (yo !== nRef) return;
+    await cargarMapa(); if (yo !== nRef) return;
+    await cargarCunas();
+    if (selCelda) cargarSerie();
+  } catch (e) { console.error(e); }
+}
+// Filtros dinamicos: cualquier cambio refresca solo (con 300 ms de espera mientras se escribe)
+function alCambiar() { selCelda = null; clearTimeout(tRef); tRef = setTimeout(refrescar, 300); }
+['#fLinea', '#fReceta', '#fDesde', '#fDesdeH', '#fHasta', '#fHastaH'].forEach(s => {
+  $(s).addEventListener('change', alCambiar);
+  if ($(s).type === 'time' || $(s).type === 'date') $(s).addEventListener('input', alCambiar);
+});
+$('#fLinea').addEventListener('change', () => { $('#fReceta').value = ''; });
+document.querySelectorAll('.rango button[data-dias]').forEach(b => b.onclick = () => { ponerRango(b.dataset.dias); alCambiar(); });
+$('#fHasta').addEventListener('change', () => { hastaEsHoy = $('#fHasta').value === hoy(); });
+$('#bVerTodas').onclick = () => { verTodas = !verTodas; cargarResumen(); };
+$('#bAct').onclick = refrescar;
+ponerRango(0);                          // por defecto: hoy desde las 00:00 hasta ahora
+$('#bCsv').onclick = () => { location.href = '/api/export.csv?' + filtros(); };
+window.onresize = () => selCelda && cargarSerie();
+refrescar();
+setInterval(cargarEstado, 5000);
+setInterval(() => {
+  if (hastaEsHoy && !$('#fHastaH').value && $('#fHasta').value !== hoy()) $('#fHasta').value = hoy();
+  cargarResumen(); cargarCunas();
+}, 30000);
+</script>
+</body>
+</html>

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Análisis de soldadura</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --txt: #1d2330; --sub: #5d6677; --linea: #dde1e8;
+    --acento: #1f6feb; --ok: #1a7f37; --mal: #cf222e; --aviso: #b26b00;
+    --c1: #1f6feb; --c2: #1a7f37; --c3: #b26b00; --c4: #8250df;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--txt); }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: var(--panel);
+           border-bottom: 1px solid var(--linea); position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 8px 0 0; }
+  header a { color: var(--acento); text-decoration: none; font-size: 13px; }
+  main { padding: 16px 20px; display: grid; gap: 16px; max-width: 1500px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; padding: 14px 16px; }
+  .panel h2 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .panel h2 small { font-weight: normal; color: var(--sub); }
+  .linea-tit { font-size: 18px; margin: 8px 0 -4px; }
+  label { color: var(--sub); font-size: 13px; }
+  select, button, input { font: inherit; padding: 5px 8px; border: 1px solid var(--linea); border-radius: 6px; background: #fff; }
+  button { cursor: pointer; } button.prim { background: var(--acento); color: #fff; border-color: var(--acento); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 5px 8px; border-bottom: 1px solid var(--linea); text-align: right; white-space: nowrap; }
+  th { color: var(--sub); font-weight: 600; font-size: 12px; background: var(--panel); }
+  td.izq, th.izq { text-align: left; }
+  .scroll { max-height: 420px; overflow: auto; }
+  .mal { color: var(--mal); font-weight: 600; } .aviso { color: var(--aviso); font-weight: 600; }
+  .sub { color: var(--sub); font-size: 12px; }
+  .concl { font-size: 15px; line-height: 1.6; }
+  .concl b.lento { color: var(--mal); }
+  .kpis { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+  .kpi { border: 1px solid var(--linea); border-radius: 8px; padding: 8px 12px; min-width: 150px; }
+  .kpi span { display: block; color: var(--sub); font-size: 12px; } .kpi b { font-size: 18px; }
+  .barras { display: grid; gap: 8px; margin-top: 8px; }
+  .barra { display: grid; grid-template-columns: 40px 1fr 150px; align-items: center; gap: 10px; font-size: 13px; }
+  .pista { position: relative; height: 18px; background: #f0f1f4; border-radius: 4px; }
+  .pista i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; opacity: .85; }
+  .pista em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--txt); }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1000px) { .dos { grid-template-columns: 1fr; } }
+  canvas { width: 100%; height: 240px; display: block; }
+  .leyenda { display: flex; gap: 12px; font-size: 12px; color: var(--sub); margin-top: 6px; }
+  .leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+  td.h0 { background: #fff; } td.h1 { background: #fff4d6; } td.h2 { background: #ffe2c2; } td.h3 { background: #ffc9c9; }
+  .vacio-msg { color: var(--sub); padding: 12px 0; }
+  .hoja { display: grid; gap: 16px; }
+  .tit-imp { display: none; }
+  /* ---- impresion: una hoja por linea ---- */
+  body.imp main { padding: 0; max-width: none; display: block; }
+  body.imp .hoja { break-after: page; page-break-after: always; gap: 8px; margin: 0; }
+  body.imp .hoja:last-child { break-after: auto; page-break-after: auto; }
+  body.imp .scroll { max-height: none; overflow: visible; }
+  body.imp .panel { padding: 8px 10px; }
+  body.imp .solo-pantalla { display: none; }
+  body.imp .tit-imp { display: flex; justify-content: space-between; align-items: baseline;
+                      border-bottom: 2px solid var(--txt); padding-bottom: 4px; }
+  body.imp .tit-imp b { font-size: 18px; } body.imp .tit-imp span { color: var(--sub); font-size: 12px; }
+  body.imp .linea-tit { display: none; }
+  body.imp .dos { grid-template-columns: 1fr 1fr; }
+  body.imp .no-imp { display: none; }
+  body.imp { font-size: 12px; }
+  body.imp .panel h2 { font-size: 13px; margin-bottom: 6px; }
+  body.imp .concl { font-size: 13px; line-height: 1.45; }
+  body.imp .kpis { margin-top: 6px; gap: 8px; }
+  body.imp .kpi { padding: 4px 8px; min-width: 0; flex: 1; } body.imp .kpi b { font-size: 15px; }
+  body.imp .barras { gap: 3px; margin-top: 2px; } body.imp .pista { height: 11px; }
+  body.imp canvas { height: 170px; }
+  body.imp .nota, body.imp .tabla-dias { display: none; }
+  body.imp th, body.imp td { padding: 3px 6px; }
+  @media print {
+    header { display: none; }
+    body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+<style id="estiloPagina"></style>
+</head>
+<body>
+<header>
+  <h1>Análisis de soldadura US</h1>
+  <label>Fuente <select id="fFuente"><option value="base">Base (servidor)</option></select></label>
+  <label>Línea <select id="fLinea"><option value="">Todas</option></select></label>
+  <label>Receta <input id="fReceta" type="number" min="0" max="25" placeholder="todas" style="width:80px"></label>
+  <label title="Fecha y hora real de soldadura (reloj del PLC corregido).">Desde <input id="fDesde" type="datetime-local"></label>
+  <label>Hasta <input id="fHasta" type="datetime-local"></label>
+  <button id="bAct" class="prim">Analizar</button>
+  <label>Imprimir <select id="fImpLinea"><option value="">Ambas (una hoja c/u)</option></select></label>
+  <label>Hoja <select id="fHoja"><option value="A4">A4</option><option value="A3">A3</option></select></label>
+  <label><select id="fOrient"><option value="portrait">Vertical</option><option value="landscape">Horizontal</option></select></label>
+  <button id="bImp">Imprimir / PDF</button>
+  <a href="/">← Volver al log</a>
+</header>
+<main id="main"><div class="vacio-msg">Cargando…</div></main>
+
+<script>
+const $ = s => document.querySelector(s);
+const COL = ['#1f6feb', '#1a7f37', '#b26b00', '#8250df'];
+const seg = ms => ms == null ? '–' : (ms / 1000).toFixed(2) + ' s';
+const ms = v => v == null ? '–' : v.toLocaleString('es-AR');
+let NOMBRES = {};
+const nombre = (l, r) => (NOMBRES[l] && NOMBRES[l][r]) ? `${r} · ${NOMBRES[l][r]}` : `${r}`;
+
+async function fuentes() {
+  const d = await (await fetch('/api/analisis/fuentes')).json();
+  for (const f of d.csv) $('#fFuente').insertAdjacentHTML('beforeend', `<option value="${f}">CSV: ${f}</option>`);
+  if (d.csv.length) $('#fFuente').value = d.csv[0];
+}
+
+async function analizar() {
+  const p = new URLSearchParams({ fuente: $('#fFuente').value, linea: $('#fLinea').value,
+    receta: $('#fReceta').value, desde: $('#fDesde').value, hasta: $('#fHasta').value });
+  $('#main').innerHTML = '<div class="vacio-msg">Analizando…</div>';
+  const r = await fetch('/api/analisis?' + p);
+  const d = await r.json();
+  if (d.error) { $('#main').innerHTML = `<div class="vacio-msg mal">${d.error}</div>`; return; }
+  NOMBRES = d.recetas_nombres || {};
+  const sel = $('#fLinea').value;
+  $('#fLinea').innerHTML = '<option value="">Todas</option>' + d.lineas.map(l => `<option>${l}</option>`).join('');
+  $('#fLinea').value = sel;
+  const selImp = $('#fImpLinea').value;
+  $('#fImpLinea').innerHTML = '<option value="">Ambas (una hoja c/u)</option>' + Object.keys(d.resultado).map(l => `<option>${l}</option>`).join('');
+  $('#fImpLinea').value = Object.keys(d.resultado).includes(selImp) ? selImp : '';
+  const partes = Object.entries(d.resultado).map(([l, a]) => linea(l, a));
+  $('#main').innerHTML = partes.join('') || '<div class="vacio-msg">Sin datos.</div>';
+  ULTIMO = d;
+  dibujar();
+}
+let ULTIMO = null;
+function dibujar() {
+  if (ULTIMO) for (const [l, a] of Object.entries(ULTIMO.resultado)) if (a.n) grafDias(l, a);
+}
+
+// ---------- impresion: una carilla por linea, escalada para entrar ----------
+const MM = 96 / 25.4;   // px por mm (CSS)
+const HOJAS = { A4: [297, 210], A3: [420, 297] };
+const MARGEN = 8;       // mm
+function prepararImpresion() {
+  let [w, h] = HOJAS[$('#fHoja').value];
+  const vertical = $('#fOrient').value === 'portrait';
+  if (vertical) [w, h] = [h, w];
+  $('#estiloPagina').textContent = `@page { size: ${$('#fHoja').value} ${$('#fOrient').value}; margin: ${MARGEN}mm; }`;
+  document.body.classList.add('imp');
+  const elegida = $('#fImpLinea').value;
+  document.querySelectorAll('.hoja').forEach(hj => hj.classList.toggle('no-imp', !!elegida && hj.dataset.linea !== elegida));
+  const anchoPx = (w - 2 * MARGEN) * MM, altoPx = (h - 2 * MARGEN) * MM - 6;
+  // se maqueta a un ancho fijo y despues se escala para que entre en la hoja
+  const base = Math.max(anchoPx, vertical ? 900 : 1100);
+  document.querySelectorAll('.hoja').forEach(hj => { hj.style.zoom = 1; hj.style.width = base + 'px'; });
+  dibujar();
+  document.querySelectorAll('.hoja').forEach(hj => {
+    // 0.96: margen por diferencias entre la pantalla y el motor de impresion
+    hj.style.zoom = (Math.min(1, anchoPx / base, altoPx / hj.scrollHeight) * 0.96).toFixed(3);
+  });
+}
+function imprimir() {
+  prepararImpresion();
+  setTimeout(() => window.print(), 50);
+}
+window.addEventListener('afterprint', () => {
+  document.body.classList.remove('imp');
+  document.querySelectorAll('.hoja').forEach(hj => { hj.style.zoom = ''; hj.style.width = ''; hj.classList.remove('no-imp'); });
+  dibujar();
+});
+$('#bImp').onclick = imprimir;
+
+function heat(v, ref) {               // color por cuanto supera al mas rapido de la fila
+  if (v == null || !ref) return '';
+  const k = v / ref; return k < 1.15 ? 'h0' : k < 1.35 ? 'h1' : k < 1.6 ? 'h2' : 'h3';
+}
+
+function linea(l, a) {
+  if (!a.n) return `<div class="hoja" data-linea="${l}"><h2 class="linea-tit">${l}</h2><section class="panel"><div class="vacio-msg">Sin cunas con puntos en el filtro.</div></section></div>`;
+  const cab = a.cabezales, L = cab.find(c => c.cab === a.mas_lento);
+  const otros = cab.filter(c => c.n && c.cab !== L.cab);
+  const rapido = otros.length ? otros.reduce((x, y) => x.p50 < y.p50 ? x : y) : null;
+  const pctCiclo = a.total.p50 ? Math.round(100 * L.espera_cuna_ms / a.total.p50) : 0;
+  const maxP90 = Math.max(...cab.map(c => c.p90 || 0)) * 1.08;
+
+  let h = `<div class="hoja" data-linea="${l}"><div class="tit-imp"><b>Análisis de soldadura · ${l}</b>
+    <span>${a.n} cunas · ${a.desde.replace('T', ' ')} a ${a.hasta.replace('T', ' ')} · fuente: ${$('#fFuente').selectedOptions[0].text}${$('#fReceta').value !== '' ? ' · receta ' + $('#fReceta').value : ''} · impreso ${new Date().toLocaleString('es-AR')}</span></div>
+    <h2 class="linea-tit">${l} <span class="sub">${a.n} cunas · ${a.desde.replace('T', ' ')} a ${a.hasta.replace('T', ' ')}</span></h2>`;
+
+  // conclusion
+  h += `<section class="panel"><h2>Conclusión</h2><div class="concl">
+    El cabezal más lento es <b class="lento">C${L.cab}</b>: tarda <b>${seg(L.p50)}</b> por punto (mediana)
+    ${rapido ? `contra <b>${seg(rapido.p50)}</b> de C${rapido.cab}` : ''} y es el que termina último en el
+    <b>${L.cuello_pct}%</b> de los puntos. Los demás lo esperan <b>${seg(L.espera_cuna_ms)}</b> por cuna
+    (≈ ${pctCiclo}% del ciclo de soldadura).</div>
+    <div class="kpis">
+      <div class="kpi"><span>Ciclo total por cuna (p50 / p90)</span><b>${seg(a.total.p50)}</b> <span>${seg(a.total.p90)}</span></div>
+      <div class="kpi"><span>Soldando (suma del más lento por punto)</span><b>${seg(a.critico_p50)}</b></div>
+      <div class="kpi"><span>Resto (movimientos, giro, etc.)</span><b>${seg(a.resto_p50)}</b></div>
+      <div class="kpi"><span>Timeouts (puntos de ~7 s)</span><b class="${cab.some(c => c.timeouts) ? 'mal' : ''}">${cab.reduce((s, c) => s + c.timeouts, 0)}</b></div>
+    </div></section>`;
+
+  // cabezales
+  h += `<section class="panel"><h2>Tiempo por punto de cada cabezal <small>barra = mediana (p50), raya = p90</small></h2>
+    <div class="barras">` + cab.map((c, i) => c.n ? `<div class="barra"><b style="color:${COL[i]}">C${c.cab}</b>
+      <div class="pista"><i style="width:${100 * c.p50 / maxP90}%;background:${COL[i]}"></i><em style="left:${100 * c.p90 / maxP90}%"></em></div>
+      <span>${seg(c.p50)} · p90 ${seg(c.p90)}</span></div>` : '').join('') + `</div>
+    <table style="margin-top:12px"><tr><th class="izq">Cabezal</th><th>Puntos</th><th>Puntos/cuna</th><th>Prom</th><th>p50</th><th>p90</th>
+      <th>Mín</th><th>Máx</th><th>Desvío</th><th>Suma/cuna</th><th>Último en el punto</th><th>Hace esperar/cuna</th><th>Timeouts</th></tr>` +
+    cab.map(c => c.n ? `<tr><td class="izq"><b>C${c.cab}</b></td><td>${ms(c.n)}</td><td>${c.pts_cuna}</td><td>${ms(c.prom)}</td>
+      <td><b>${ms(c.p50)}</b></td><td>${ms(c.p90)}</td><td>${ms(c.min)}</td><td>${ms(c.max)}</td><td>${ms(c.desv)}</td>
+      <td>${seg(c.suma_cuna_p50)}</td><td class="${c.cab === L.cab ? 'mal' : ''}">${c.cuello_pct}%</td>
+      <td class="${c.cab === L.cab ? 'mal' : ''}">${seg(c.espera_cuna_ms)}</td><td class="${c.timeouts ? 'mal' : ''}">${c.timeouts}</td></tr>`
+      : `<tr><td class="izq">C${c.cab}</td><td colspan="12" class="izq sub">sin puntos</td></tr>`).join('') +
+    `</table><div class="sub nota" style="margin-top:6px">Los 4 cabezales sueldan cada punto a la vez y la secuencia sigue cuando terminan todos.
+     "Último en el punto" = en qué % de los puntos ese cabezal fue el que terminó último. "Hace esperar" = cuánto esperan los demás a ese cabezal (diferencia con el segundo más lento).</div></section>`;
+
+  // recetas
+  h += `<section class="panel"><h2>Por receta <small>ms por punto (mediana) y puntos por cuna. Color = cuánto más lento que el cabezal más rápido de esa receta</small></h2>
+    <div class="scroll"><table><tr><th class="izq">Receta</th><th>Cunas</th><th>Ciclo p50</th><th>Ciclo p90</th>` +
+    [1, 2, 3, 4].map(c => `<th>C${c} ms/pto</th><th>pts</th>`).join('') + `<th>Más lento</th></tr>` +
+    a.recetas.map(r => {
+      const ref = Math.min(...r.cab.map(c => c.p50 || Infinity));
+      return `<tr><td class="izq">${nombre(l, r.receta)}</td><td>${r.n}</td><td>${seg(r.total.p50)}</td><td>${seg(r.total.p90)}</td>` +
+        r.cab.map(c => `<td class="${heat(c.p50, ref)}">${ms(c.p50)}</td><td class="sub">${c.pts}</td>`).join('') +
+        `<td><b>${r.cuello ? 'C' + r.cuello : '–'}</b></td></tr>`;
+    }).join('') + `</table></div></section>`;
+
+  // por dia + lentos
+  h += `<div class="dos"><section class="panel"><h2>Evolución por día <small>ms por punto (mediana)</small></h2>
+    <canvas id="g_${l}"></canvas>
+    <div class="leyenda">${[1, 2, 3, 4].map(c => `<span><i style="background:${COL[c - 1]}"></i>C${c}</span>`).join('')}</div>
+    <div class="scroll tabla-dias" style="margin-top:8px"><table><tr><th class="izq">Día</th><th>Cunas</th><th>Ciclo p50</th>${[1, 2, 3, 4].map(c => `<th>C${c}</th>`).join('')}</tr>` +
+    a.dias.map(d => `<tr><td class="izq">${d.dia}</td><td>${d.n}</td><td>${seg(d.total_p50)}</td>${d.cab.map(v => `<td>${ms(v)}</td>`).join('')}</tr>`).join('') +
+    `</table></div></section>
+    <section class="panel"><h2>Puntos más lentos <small>receta · cabezal · punto, con 5 cunas o más</small></h2>
+    <div class="scroll"><table><tr><th class="izq">Receta</th><th class="izq">Punto</th><th>Cunas</th><th>p50</th><th>p90</th><th>Máx</th><th>Desvío</th></tr>` +
+    a.lentos.map((e, i) => `<tr class="${i >= 10 ? 'solo-pantalla' : ''}"><td class="izq">${nombre(l, e.receta)}</td><td class="izq"><b style="color:${COL[e.cab - 1]}">C${e.cab}</b> P${e.pto}</td>
+      <td>${e.n}</td><td><b>${ms(e.p50)}</b></td><td>${ms(e.p90)}</td><td class="${e.max >= 6900 ? 'mal' : ''}">${ms(e.max)}</td><td>${ms(e.desv)}</td></tr>`).join('') +
+    `</table></div></section></div>`;
+
+  // eventos
+  h += `<section class="panel"><h2>Cunas con eventos <small>timeouts, resoldadas (ciclos &gt; 1), faltantes</small></h2>` +
+    (a.eventos.length ? `<div class="scroll"><table><tr><th class="izq">Leída</th><th>Nro</th><th class="izq">Receta</th><th>Ciclo</th><th class="izq">Qué pasó</th></tr>` +
+      a.eventos.slice().reverse().map((e, i) => `<tr class="${i >= 8 ? 'solo-pantalla' : ''}"><td class="izq">${e.leido.replace('T', ' ').slice(0, 19)}</td><td>${e.nro}</td>
+        <td class="izq">${nombre(l, e.receta)}</td><td>${seg(e.total_ms)}</td><td class="izq ${e.motivo.includes('timeout') ? 'mal' : 'aviso'}">${e.motivo}</td></tr>`).join('') +
+      `</table>${a.eventos.length > 8 ? `<div class="sub tit-imp" style="border:0">… y ${a.eventos.length - 8} más (ver en pantalla)</div>` : ''}</div>` : '<div class="vacio-msg">Sin eventos.</div>') + `</section></div>`;
+  return h;
+}
+
+function grafDias(l, a) {
+  const cv = document.getElementById('g_' + l); if (!cv) return;
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
+  const m = { l: 48, r: 10, t: 10, b: 24 }, d = a.dias;
+  const vals = d.flatMap(x => x.cab.filter(v => v != null));
+  if (!vals.length) return;
+  const lo = Math.min(...vals) * 0.9, hi = Math.max(...vals) * 1.05;
+  const X = i => m.l + (d.length === 1 ? (W - m.l - m.r) / 2 : i * (W - m.l - m.r) / (d.length - 1));
+  const Y = v => H - m.b - (v - lo) / (hi - lo) * (H - m.t - m.b);
+  ctx.font = '11px Segoe UI'; ctx.fillStyle = '#5d6677'; ctx.strokeStyle = '#dde1e8';
+  for (let k = 0; k <= 4; k++) {
+    const v = lo + (hi - lo) * k / 4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(W - m.r, y); ctx.stroke();
+    ctx.fillText((v / 1000).toFixed(1) + ' s', 4, y + 4);
+  }
+  d.forEach((x, i) => { if (d.length < 12 || i % Math.ceil(d.length / 10) === 0) ctx.fillText(x.dia.slice(5), Math.min(X(i) - 14, W - 34), H - 6); });
+  for (let c = 0; c < 4; c++) {
+    ctx.strokeStyle = COL[c]; ctx.fillStyle = COL[c]; ctx.lineWidth = 2; ctx.beginPath();
+    let ini = false;
+    d.forEach((x, i) => { const v = x.cab[c]; if (v == null) return;
+      if (!ini) { ctx.moveTo(X(i), Y(v)); ini = true; } else ctx.lineTo(X(i), Y(v)); });
+    ctx.stroke();
+    d.forEach((x, i) => { const v = x.cab[c]; if (v == null) return; ctx.beginPath(); ctx.arc(X(i), Y(v), 3, 0, 7); ctx.fill(); });
+  }
+}
+
+$('#bAct').onclick = analizar;
+fuentes().then(analizar).then(() => {
+  const m = location.hash.match(/^#imp(?:-(A4|A3))?(?:-(portrait|landscape))?(?:-(\w+))?/);
+  if (!m) return;
+  if (m[1]) $('#fHoja').value = m[1];
+  if (m[2]) $('#fOrient').value = m[2];
+  if (m[3]) $('#fImpLinea').value = m[3];
+  prepararImpresion();
+});
+</script>
+</body>
+</html>

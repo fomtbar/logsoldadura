@@ -1,0 +1,2 @@
+# Web LogSoldadura (contenedor python:3.12-slim). pymssql trae wheel: no compila nada.
+pymssql==2.4.8

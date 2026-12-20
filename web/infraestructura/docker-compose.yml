@@ -1,0 +1,39 @@
+# ==============================================================
+#  LogSoldadura web - compose base (produccion)
+#
+#  En desarrollo se le suma docker-compose.override.yml (./dev.sh).
+#  deploy.sh pasa -f docker-compose.yml para que el override nunca
+#  llegue al servidor.
+#
+#  Las bases (Mantenimiento y TB-L) son de la compania y viven fuera
+#  de Docker. Esta app SOLO LEE: door_* (Mantenimiento) y TB-L.
+# ==============================================================
+
+# OBLIGATORIO: sin esto Compose toma el nombre de la carpeta
+# ("infraestructura"), el mismo que usan examenesWeb, scadaMtto,
+# gestorDoc, trazabilidad y SGMIv2. Un "up" desde aca les recrearia
+# los contenedores.
+name: logsoldweb
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: logsoldweb/web:latest
+    container_name: logsoldweb-web
+    # Adentro siempre 3109; APP_PUERTO es solo el del host.
+    ports:
+      - "${APP_PUERTO:-3109}:3109"
+    env_file: [.env]
+    environment:
+      TZ: "${TZ:-America/Argentina/Buenos_Aires}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3109/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: always

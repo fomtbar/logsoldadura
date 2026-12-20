@@ -1,0 +1,34 @@
+# Configuracion de ESTA maquina. Copiar a site.toml y completar.
+# site.toml no se versiona: sobrevive a los updates y no expone credenciales.
+
+[general]
+intervalo_s    = 2       # lectura de la cabecera de cada PLC (8 bytes)
+envio_s        = 5       # cada cuanto se manda el buffer a SQL Server
+estado_s       = 30      # heartbeat a door_estado (la web avisa si pasa de 2 min)
+retencion_dias = 90      # el buffer local borra lo ya enviado hace mas de N dias
+buffer         = "data/buffer.sqlite"
+
+# Una seccion por linea. db = numero de DB_LogSold en ese PLC (DB28 -> 28).
+# El DB tiene que ser NO optimizado (v1.2) y la CPU con PUT/GET habilitado.
+[linea.US1]
+ip     = "192.168.10.1"
+db     = 30
+rack   = 0
+slot   = 1
+activa = true
+
+[linea.US2]
+ip     = "192.168.10.101"
+db     = 28
+rack   = 0
+slot   = 1
+activa = true
+
+[db]
+servidor  = "172.17.132.153"
+puerto    = 1433
+base      = "Mantenimiento"
+esquema   = "737d"          # tablas door_cunas, door_puntos, door_estado
+usuario   = "poner-aca"
+password  = "poner-aca"     # o dejar asi y usar la variable LOGSOLD_DB_PASSWORD
+timeout_s = 20

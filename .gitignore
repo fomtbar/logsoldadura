@@ -1,0 +1,27 @@
+# Entorno y caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Credenciales: nunca al repo
+.env
+config.ini
+adquisidor/config/site.toml
+config/*.bak
+config/*.bak.*
+
+# Datos locales (buffer, importaciones, logs)
+data/
+logs/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.csv
+stop.flag
+deploy.log
+
+# Salida de build.sh (el zip se entrega aparte, no va al repo)
+build/
+dist/
+release/
