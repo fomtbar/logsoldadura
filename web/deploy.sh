@@ -262,8 +262,13 @@ curl -fsS "http://localhost:${APP_PUERTO}/api/health" >/dev/null 2>&1 \
 curl -fsS "http://localhost:${APP_PUERTO}/api/estado" >/dev/null 2>&1 \
     && verde "  /api/estado devuelve datos" \
     || rojo "  /api/estado falló: mirar 'docker logs $CONTENEDOR'"
-if curl -fsS "http://localhost:${APP_PUERTO}/api/sec/estado" 2>/dev/null | grep -q '"sin_conexion"'; then
+SEC="$(curl -sS "http://localhost:${APP_PUERTO}/api/sec/estado" 2>/dev/null || true)"
+if [[ -z "$SEC" ]] || grep -q '"sin_conexion"' <<<"$SEC"; then
     rojo "  /api/sec/estado: sin conexión a TB-L (la página /secuencia no va a andar; el resto sí)"
+elif grep -q '"error"' <<<"$SEC"; then
+    # Conecta pero la consulta falla: usuario sin permiso, base equivocada...
+    rojo "  /api/sec/estado: TB-L conecta pero la consulta falla (/secuencia no va a andar):"
+    rojo "    $(head -c 200 <<<"$SEC")"
 else
     verde "  /api/sec/estado responde (TB-L)"
 fi
