@@ -1,4 +1,6 @@
-"""Consultas a Mantenimiento.[737d].door_* para la web. SOLO LECTURA.
+"""Consultas a Mantenimiento.[737d].door_* para la web.
+
+SOLO LECTURA, salvo door_set_recetas (sets de cunas): la edita la pagina /admin, con clave.
 
 Son las mismas consultas de la app de pruebas (LogSoldadura/PC/logsold.py) pasadas de
 SQLite a T-SQL, con el mismo JSON de salida: los HTML no se enteran del cambio.
@@ -29,6 +31,7 @@ T_CUNAS = f"[{_esq}].door_cunas"
 T_PUNTOS = f"[{_esq}].door_puntos"
 T_ESTADO = f"[{_esq}].door_estado"
 T_RECETAS = f"[{_esq}].door_recetas"
+T_SETS = f"[{_esq}].door_set_recetas"
 ESQUEMA = _esq
 
 # Fecha de la cuna para filtrar y mostrar: la real (reloj del PLC corregido por el desfase).
@@ -80,6 +83,17 @@ class Base:
         cur = self.con.cursor()
         cur.execute(sql, tuple(args))
         return cur.fetchall()
+
+    def ejecutar(self, sentencias):
+        """[(sql, args), ...] en una sola transaccion. Solo lo usa guardar_sets()."""
+        cur = self.con.cursor()
+        try:
+            for sql, args in sentencias:
+                cur.execute(sql, tuple(args))
+            self.con.commit()
+        except Exception:
+            self.con.rollback()
+            raise
 
 
 # ---------------------------------------------------------------- filtros
@@ -287,3 +301,37 @@ def estado(b: Base, max_s: int) -> list:
 def salud(b: Base) -> int:
     """Para /api/health: una consulta parametrizada real contra door_estado."""
     return b.q(f"SELECT COUNT(*) n FROM {T_ESTADO} WITH (NOLOCK) WHERE linea LIKE %s", ["%"])[0]["n"]
+
+
+# ---------------------------------------------------------------- sets de cunas
+def sets(b: Base) -> dict:
+    """{"ok": hay tabla, "recetas": {receta: set}}. Sin la tabla (falta correr sql/05)
+    la web sigue andando: la columna Set sale vacia."""
+    if b.q("SELECT OBJECT_ID(%s, 'U') o", [T_SETS])[0]["o"] is None:
+        return {"ok": False, "recetas": {}}
+    return {"ok": True, "recetas": {f["receta"]: f["set_nro"] for f in
+                                    b.q(f"SELECT receta, set_nro FROM {T_SETS} WITH (NOLOCK)")}}
+
+
+def guardar_sets(b: Base, por_set: dict, usuario: str) -> int:
+    """por_set: {set_nro: [recetas]}. Reemplaza toda la configuracion en una transaccion.
+    Valida antes de tocar nada: set 1..99, receta 0..999, cada receta en un solo set."""
+    vistas, filas = {}, []
+    for s, recs in por_set.items():
+        s = int(s)
+        if not 1 <= s <= 99:
+            raise ValueError(f"set invalido: {s}")
+        for r in recs:
+            r = int(r)
+            if not 0 <= r <= 999:
+                raise ValueError(f"receta invalida: {r}")
+            if r in vistas and vistas[r] != s:
+                raise ValueError(f"la receta {r} esta en el set {vistas[r]} y en el {s}")
+            if r not in vistas:
+                vistas[r] = s
+                filas.append((s, r))
+    ops = [(f"DELETE FROM {T_SETS}", [])]
+    ops += [(f"INSERT INTO {T_SETS} (receta, set_nro, usuario) VALUES (%s, %s, %s)", [r, s, usuario[:40]])
+            for s, r in filas]
+    b.ejecutar(ops)
+    return len(filas)

@@ -14,7 +14,7 @@ PLC US1 / US2 (DB_LogSold v1.2) ──snap7──► ADQUISIDOR (PC de planta; h
 | Pieza | Qué hace | Escribe en |
 |---|---|---|
 | `adquisidor/` | Lee `DB_LogSold` de los PLC y manda cada cuna a SQL Server | Solo `door_cunas`, `door_puntos` y `door_estado` |
-| `web/` | Las mismas 3 páginas de hoy: log, `/analisis` y `/secuencia` | **Nada.** Solo lee |
+| `web/` | Log, `/analisis`, `/secuencia`, `/informe` y `/admin` | Solo `door_set_recetas` (sets de cunas, desde `/admin`) |
 | `sql/` | Scripts para crear las tablas. **Los corrés vos** | – |
 
 **TB-L sigue en solo lectura**, igual que hoy: SELECT fijos con parámetros, `READ UNCOMMITTED` y `NOLOCK`.
@@ -26,8 +26,9 @@ PLC US1 / US2 (DB_LogSold v1.2) ──snap7──► ADQUISIDOR (PC de planta; h
 1. **SQL**, con un usuario que pueda crear objetos en Mantenimiento:
    1. `sql/01_crear_door.sql`: crea el esquema `[737d]` (si no existe) y las 4 tablas `door_`. Es idempotente.
    2. `sql/02_recetas_door.sql`: carga los nombres de las recetas (los mismos que tiene hoy `config.ini`).
-   3. `sql/03_permisos_sugeridos.sql`: crea los roles `door_escritor` (para el adquisidor) y `door_lector` (para la web). **Revisalo con sistemas.** Al final hay que poner los usuarios.
+   3. `sql/03_permisos_sugeridos.sql`: **opcional, no se usa (decisión del 20/12).** Crea los roles `door_escritor` y `door_lector`. El adquisidor y la web usan el mismo usuario de scadaMtto, que ya tiene permiso sobre `[737d]`. Para confirmarlo, conectate con ese usuario y corré `SELECT HAS_PERMS_BY_NAME('[737d].[door_cunas]','OBJECT','INSERT')`: tiene que dar 1.
    4. `sql/04_verificacion.sql`: consultas de control. Se puede correr en cualquier momento.
+   5. `sql/05_sets_door.sql`: crea `door_set_recetas` (qué recetas tiene cada set de cunas) y carga los sets iniciales, solo si la tabla está vacía. Es idempotente y no pisa lo que se haya cambiado desde `/admin`.
 2. **Historial**, para que la web arranque con lo que ya tenés:
    1. En la laptop, `LogSoldadura\PC\copiar_base.bat` copia `logsold.sqlite`.
    2. Importá esa copia con `importar.cmd` o `logsold importar ruta\logsold.sqlite`.
@@ -52,7 +53,7 @@ Sigue los mismos patrones que `scadaMtto`: un exe de PyInstaller, el watchdog, l
 
 **Configuración:** `config/site.toml`, que se arma copiando `site.example.toml`. No se versiona.
 - La password puede ir ahí o en la variable `LOGSOLD_DB_PASSWORD`.
-- El usuario SQL necesita el rol `door_escritor`.
+- El usuario SQL necesita escribir en `door_cunas`, `door_puntos` y `door_estado`. El de scadaMtto sirve.
 
 **Comandos** (`logsold.exe <cmd>`, o `python main.py <cmd>` en desarrollo):
 
@@ -76,7 +77,7 @@ Sigue los mismos patrones que `scadaMtto`: un exe de PyInstaller, el watchdog, l
 2. **Placa a la red de los PLC US:** US1 `192.168.10.1` y US2 `192.168.10.101`, puerto 102. Lleva una IP fija libre de esa subred y **sin gateway**. Si en el medio hay un MikroTik, se usa el esquema dst-nat + masquerade del README de scadaMtto.
 3. **Placa o Wi-Fi a la red de IT:** tiene que llegar a `172.17.132.153:1433` y es la **única** placa con gateway.
 4. **PLC:** PUT/GET habilitado y `DB_LogSold` no optimizado. Ya está así, porque la app de pruebas funciona.
-5. **Usuario SQL** con rol `door_escritor`.
+5. **Usuario SQL** que escriba en `door_*`. El de scadaMtto sirve.
 6. **No hace falta instalar Python ni Docker:** es un exe. En la PC, descomprimir en `C:\logSoldadura` y seguir el `LEEME.txt` del paquete:
    1. `site.toml`;
    2. `diagnostico.cmd`;
@@ -108,7 +109,8 @@ Cuando termina, queda en `http://<ip-del-servidor>:3109` (con `restart: always` 
 - espera a que esté sano y hace una prueba de humo.
 
 El asistente pide:
-- **Mantenimiento:** usuario con rol `door_lector`.
+- **Mantenimiento:** el usuario de scadaMtto. Lee `door_*` y escribe solo `door_set_recetas`.
+- **Admin:** el usuario y la clave de `/admin`. Si la clave se deja vacía, `/admin` queda deshabilitado.
 - **TB-L:** usuario de solo lectura, como el de hoy. Si se deja vacío, `/secuencia` dice "sin conexión" y el resto funciona.
 - **Puestos:** DL02 y DR02.
 - **Puerto:** 3109.
@@ -118,6 +120,40 @@ Las passwords quedan solo en `infraestructura/.env` (permisos 600, no se version
 **Diferencias con la app de la laptop:**
 - **Estado:** se ve qué equipo es el adquisidor, la hora del último reporte, las cunas "sin enviar" y el aviso de adquisidor caído.
 - **Análisis:** la única fuente es la base. Los CSV viejos se importan con el adquisidor.
+
+### Sets de cunas, informe y admin (26/12)
+
+**Sets de cunas.** Cada receta pertenece a un set: es el juego de cunas que se usa. El mismo número de receta vale para US1 y US2.
+- Se guardan en `door_set_recetas` (lo crea `sql/05`).
+- Sets iniciales: **Set 1** = 12 20 14 22 17 13 21 15 · **Set 2** = 7 5 1 4 8 6 3 2.
+- La columna **Set** aparece en `/secuencia` y en `/informe`.
+- Si la tabla no existe, la columna sale vacía y el resto funciona igual.
+
+**`/admin`** edita los sets: qué recetas tiene cada set, agregar o quitar sets, y la lista de recetas con su nombre para orientarse.
+- Pide usuario y clave con HTTP Basic: el navegador muestra su ventanita.
+- Las credenciales salen de `ADMIN_USUARIO` / `ADMIN_PASSWORD` en `infraestructura/.env`. Las pide el asistente de `deploy.sh`.
+- Sin `ADMIN_PASSWORD`, el admin queda deshabilitado.
+- Guardar reemplaza toda la configuración en una sola transacción y valida antes de tocar nada: cada receta en un solo set, receta entre 0 y 999.
+
+**`/informe`**: desde/hasta (rango máximo 31 días), con filtros por línea, lector (H/X), set y "solo a revisar".
+- **Fecha y hora van por separado.** Al elegir una fecha, "desde" queda en 00:00 y "hasta" en 23:59, y la hora se puede cambiar. "Hasta" incluye el minuto entero: 10:30 trae hasta 10:30:59.
+- **Secuencia opcional en cada extremo.**
+  - **Sec. desde:** el informe arranca en la *primera* vez que aparece esa secuencia a partir de la fecha "desde", en el primer panel de esa orden.
+  - **Sec. hasta:** termina en la *última* vez que aparece antes de la fecha "hasta", en el último panel de esa orden (las dos líneas).
+  - El corte es por hora, así que el paso de 999 a 0 no molesta: 879 → 341 trae 879…999, 0…341. Lo que se soldó en el medio entra aunque sea de otra secuencia (por ejemplo, stock).
+  - Se usa la numeración del lector del filtro, o la del cliente (H) si está en "Todos".
+  - Si la secuencia no aparece en el rango, o si la de "hasta" quedó antes que la de "desde", da error y pide ampliar las fechas.
+- **Columnas:** cada soldadura del cliente (TB-L) con secuencia, orden, referencia, lado, resultado, receta, set y la cuna de nuestro log que le corresponde (nro, total, ciclos, timeouts, faltantes).
+- **Estado:**
+  - **Revisar:** NOK del cliente, timeouts o puntos faltantes.
+  - **Sin log:** no se encontró la cuna.
+  - **OK:** todo lo demás.
+- **Emparejamiento:** es el mismo de `/secuencia` (`app/emparejar.py`), aplicado por bloques de 150 soldaduras. Con datos de prueba da el mismo resultado que alinear todo de una vez.
+- **Descargas:**
+  - **Excel:** todas las filas, con filtros de columna y las filas a revisar pintadas.
+  - **PDF:** A4 apaisado, hasta 5000 filas. Si hay más, pide achicar el rango o filtrar.
+  - En pantalla se ven hasta 3000 filas.
+- **Dependencias nuevas de la imagen:** `openpyxl` y `reportlab`. Las dos instalan sin compilar.
 
 **Desarrollo:** `./dev.sh build`. Monta `app/` por bind-mount; después de cambiar un `.py`, correr `./dev.sh restart`.
 
@@ -159,8 +195,20 @@ Las passwords quedan solo en `infraestructura/.env` (permisos 600, no se version
 - Se saltó la prueba TCP del host del paso 1b (ver la nota de `host.docker.internal`).
 - Si TB-L conecta pero la consulta falla, ahora lo avisa.
 
+**Sets, informe y admin (26/12), contra el SQL descartable con una TB-L falsa (`web/tests/datos_prueba.py`, un día sintético de 1126 soldaduras):**
+- `sql/05` corrido dos veces: la segunda no tocó los datos.
+- `deploy.sh` completo, incluida la imagen con openpyxl y reportlab.
+- Corte por secuencia (`--sec-inicial 800` en los datos de prueba, para pasar por 999 → 0): 879 → 300, solo desde, solo hasta, secuencia inexistente, hasta antes que desde, valor inválido. Se ve en pantalla, en el Excel y en el PDF.
+- `/informe`: totales, cada filtro y sus combinaciones, y errores (fechas faltantes, invertidas, rango de más de 31 días, línea o set inválidos).
+- El emparejamiento por bloques da lo mismo que el completo (512/512 en US1).
+- Excel: se abrió con openpyxl; filas, filtros y colores OK. PDF: revisado visualmente.
+- `/admin`: 401 sin clave o con clave mala, guardado, validaciones (receta repetida, fuera de rango, texto) y el set reflejado en `/secuencia` e `/informe`.
+- Sin la tabla `door_set_recetas` y sin `ADMIN_PASSWORD`: la web sigue andando.
+- Las 3 páginas vistas en el navegador.
+
 **No probado:**
 - contra los PLC reales y la base real;
+- `/informe` contra la TB-L real: no se sabe cuánto tarda un rango de 31 días, ni si hay índice por `Fecha` en `Produccion_Secuencia`;
 - el `deploy.sh` en el servidor y el flujo `git clone`/`pull` (todavía no hay remoto);
 - la tarea programada y el watchdog en una PC dedicada.
 

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Informe por secuencia</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --txt: #1d2330; --sub: #5d6677; --linea: #dde1e8;
+    --acento: #1f6feb; --ok: #1a7f37; --mal: #cf222e; --aviso: #b26b00; --rev: #ffe5e5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--txt); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--panel);
+           border-bottom: 1px solid var(--linea); position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; }
+  header a { color: var(--acento); text-decoration: none; font-weight: 600; }
+  main { padding: 16px 20px; display: grid; gap: 16px; max-width: 1500px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; padding: 14px 16px; }
+  .panel h2 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 10px; align-items: baseline; }
+  .panel h2 small { font-weight: normal; color: var(--sub); }
+  select, button, input { font: inherit; padding: 5px 8px; border: 1px solid var(--linea); border-radius: 6px; background: #fff; }
+  button { cursor: pointer; }
+  button.prim { background: var(--acento); color: #fff; border-color: var(--acento); }
+  button:disabled { opacity: .5; cursor: default; }
+  .filtros { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+  .filtros label { display: grid; gap: 2px; font-size: 12px; color: var(--sub); }
+  .filtros label.chk { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--txt); padding-bottom: 6px; }
+  .rapidos button { font-size: 12px; padding: 3px 8px; }
+  .extremo { display: flex; gap: 6px; align-items: end; padding: 6px 10px; border: 1px solid var(--linea); border-radius: 8px; }
+  .extremo > b { font-size: 13px; align-self: center; min-width: 44px; }
+  .extremo input[type=time] { width: 105px; }
+  .extremo input[type=number] { width: 80px; }
+  .tarjetas { display: flex; gap: 12px; flex-wrap: wrap; }
+  .tarjeta { border: 1px solid var(--linea); border-radius: 8px; padding: 8px 14px; min-width: 130px; }
+  .tarjeta .t { color: var(--sub); font-size: 12px; }
+  .tarjeta .n { font-size: 24px; font-weight: 700; }
+  .error { background: #fff4f4; border: 1px solid var(--mal); color: var(--mal); border-radius: 8px; padding: 10px 14px; font-weight: 600; }
+  .aviso { color: var(--aviso); }
+  .tabla { overflow: auto; max-height: 70vh; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 5px 8px; border-bottom: 1px solid var(--linea); text-align: left; white-space: nowrap; }
+  th { color: var(--sub); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--panel); }
+  tr.rev td { background: var(--rev); }
+  td.num { text-align: right; }
+  .ok { color: var(--ok); font-weight: 700; } .mal { color: var(--mal); font-weight: 700; }
+  .sub { color: var(--sub); }
+  a.cuna { color: var(--acento); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Informe por secuencia</h1>
+  <a href="/">← Log de soldadura</a>
+  <a href="/secuencia">Secuencia →</a>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Filtros <small>qué secuencia se soldó, con qué receta y set, y cómo salió la cuna · la secuencia es opcional · rango máximo 31 días</small></h2>
+    <div class="filtros">
+      <div class="extremo"><b>Desde</b>
+        <label>Fecha <input id="fDesdeF" type="date"></label>
+        <label>Hora <input id="fDesdeH" type="time" value="00:00"></label>
+        <label title="Opcional: arranca en la primera vez que aparece esta secuencia desde esa fecha">Sec. (opcional) <input id="fSecDesde" type="number" min="0" max="999" placeholder="ej. 879"></label>
+      </div>
+      <div class="extremo"><b>Hasta</b>
+        <label>Fecha <input id="fHastaF" type="date"></label>
+        <label>Hora <input id="fHastaH" type="time" value="23:59"></label>
+        <label title="Opcional: termina en la última vez que aparece esta secuencia antes de esa fecha">Sec. (opcional) <input id="fSecHasta" type="number" min="0" max="999" placeholder="ej. 341"></label>
+      </div>
+      <label>Línea <select id="fLinea"><option value="">Todas</option><option>US1</option><option>US2</option></select></label>
+      <label>Lector <select id="fLector"><option value="">Todos</option><option value="H">Cliente (H)</option><option value="X">Stock (X)</option></select></label>
+      <label>Set <select id="fSet"><option value="">Todos</option><option value="sin">Sin set</option></select></label>
+      <label class="chk"><input id="fRevisar" type="checkbox"> Solo a revisar</label>
+      <button id="bVer" class="prim">Ver informe</button>
+      <button id="bXlsx" disabled>Bajar Excel</button>
+      <button id="bPdf" disabled>Bajar PDF</button>
+    </div>
+    <div class="rapidos" style="margin-top:8px">
+      <span class="sub">Rápido:</span>
+      <button data-r="turno">Últimas 8 h</button>
+      <button data-r="hoy">Hoy</button>
+      <button data-r="ayer">Ayer</button>
+      <button data-r="7">Últimos 7 días</button>
+    </div>
+  </section>
+
+  <div id="error" class="error" hidden></div>
+
+  <section class="panel" id="pRes" hidden>
+    <h2>Resumen <small id="resSub"></small></h2>
+    <div class="tarjetas" id="tarjetas"></div>
+    <p class="sub" style="margin:10px 0 0">
+      <b>Revisar</b> = NOK del cliente, timeouts o puntos faltantes en nuestro log.
+      <b>Sin log</b> = no se encontró la cuna (adquisidor apagado en ese horario, o no se pudo emparejar).
+    </p>
+  </section>
+
+  <section class="panel" id="pTabla" hidden>
+    <h2>Detalle <small id="tabSub"></small></h2>
+    <div class="tabla" id="tabla"></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, '0');
+const dia = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const esc = v => v == null ? '' : String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const num = (v, dec = 0) => v == null ? '–' : Number(v).toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+// Por defecto los dias son enteros: desde 00:00, hasta 23:59 (la hora se puede cambiar)
+function rango(r) {
+  const ahora = new Date(), ini = new Date(ahora), fin = new Date(ahora);
+  let hIni = '00:00', hFin = '23:59';
+  if (r === 'turno') { ini.setHours(ini.getHours() - 8); hIni = hhmm(ini); hFin = hhmm(ahora); }
+  else if (r === 'ayer') { ini.setDate(ini.getDate() - 1); fin.setDate(fin.getDate() - 1); }
+  else if (r !== 'hoy') ini.setDate(ini.getDate() - +r);
+  $('#fDesdeF').value = dia(ini); $('#fDesdeH').value = hIni;
+  $('#fHastaF').value = dia(fin); $('#fHastaH').value = hFin;
+  $('#fSecDesde').value = $('#fSecHasta').value = '';
+}
+// Al elegir una fecha a mano, la hora vuelve al dia entero
+$('#fDesdeF').onchange = () => { $('#fDesdeH').value = '00:00'; };
+$('#fHastaF').onchange = () => { $('#fHastaH').value = '23:59'; };
+
+function params() {
+  const p = new URLSearchParams({ desde: `${$('#fDesdeF').value}T${$('#fDesdeH').value || '00:00'}`,
+                                  hasta: `${$('#fHastaF').value}T${$('#fHastaH').value || '23:59'}` });
+  for (const [k, id] of [['sec_desde', '#fSecDesde'], ['sec_hasta', '#fSecHasta'],
+                         ['linea', '#fLinea'], ['lector', '#fLector'], ['set', '#fSet']])
+    if ($(id).value) p.set(k, $(id).value);
+  if ($('#fRevisar').checked) p.set('revisar', '1');
+  return p;
+}
+
+function error(msg) {
+  $('#error').hidden = !msg; $('#error').textContent = msg || '';
+}
+
+async function ver() {
+  if (!$('#fDesdeF').value || !$('#fHastaF').value) return error('Elegí las fechas desde y hasta.');
+  const p = params();
+  history.replaceState(null, '', '?' + p);
+  error('');
+  $('#bVer').disabled = true; $('#bVer').textContent = 'Buscando...';
+  try {
+    const r = await fetch('/api/informe?' + p);
+    const d = await r.json();
+    if (!r.ok) {
+      $('#pRes').hidden = $('#pTabla').hidden = true;
+      $('#bXlsx').disabled = $('#bPdf').disabled = true;
+      return error(d.sin_conexion ? 'Sin conexión a TB-L: ' + d.error : d.error);
+    }
+    mostrar(d);
+  } catch (e) {
+    error('No se pudo generar el informe: ' + e);
+  } finally {
+    $('#bVer').disabled = false; $('#bVer').textContent = 'Ver informe';
+  }
+}
+
+function mostrar(d) {
+  const r = d.resumen;
+  $('#pRes').hidden = $('#pTabla').hidden = false;
+  $('#bXlsx').disabled = $('#bPdf').disabled = !r.total;
+  const t = d.filtros;
+  const de = t.sec_desde != null ? `sec <b>${t.sec_desde}</b> (${esc(t.desde_sec)})` : esc(t.desde);
+  const ha = t.sec_hasta != null ? `sec <b>${t.sec_hasta}</b> (${esc(t.hasta_sec)})` : esc(t.hasta);
+  $('#resSub').innerHTML = `${de} → ${ha}` +
+    (d.sets_ok ? '' : ' · <span class="aviso">sin tabla de sets (falta correr sql/05): la columna Set sale vacía</span>');
+  let h = `<div class="tarjeta"><div class="t">Soldaduras</div><div class="n">${num(r.total)}</div></div>
+    <div class="tarjeta"><div class="t">OK</div><div class="n ok">${num(r.ok)}</div></div>
+    <div class="tarjeta"><div class="t">A revisar</div><div class="n ${r.revisar ? 'mal' : ''}">${num(r.revisar)}</div></div>
+    <div class="tarjeta"><div class="t">Sin log</div><div class="n">${num(r.sin_log)}</div></div>`;
+  h += Object.entries(r.por_set).sort().map(([k, v]) =>
+    `<div class="tarjeta"><div class="t">${esc(k)}</div><div class="n">${num(v.total)}</div>
+     <div class="t">${v.revisar ? `<span class="mal">${num(v.revisar)} a revisar</span>` : 'sin problemas'}</div></div>`).join('');
+  $('#tarjetas').innerHTML = h;
+  $('#tabSub').textContent = d.mostradas < r.total
+    ? `se muestran las primeras ${num(d.mostradas)} de ${num(r.total)}: el resto está en el Excel` : `${num(r.total)} filas`;
+  if (!d.filas.length) { $('#tabla').innerHTML = '<p class="sub">No hay soldaduras con esos filtros.</p>'; return; }
+  $('#tabla').innerHTML = `<table><tr><th>Fecha soldadura</th><th>Línea</th><th>Lector</th><th>Sec.</th><th>Orden</th>
+      <th>Referencia</th><th>Lado</th><th>Resultado</th><th>Receta</th><th>Set</th><th>Cuna</th>
+      <th>Total</th><th>Ciclos</th><th>TO</th><th>Falt.</th><th>Estado</th><th>Observación</th></tr>` +
+    d.filas.map(f => `<tr class="${f.estado === 'Revisar' ? 'rev' : ''}">
+      <td>${esc(f.fecha)}</td><td><b>${esc(f.linea)}</b></td><td>${esc(f.lector)}</td>
+      <td class="num"><a class="cuna" href="/secuencia?sec=${f.secuencia}${f.lector === 'X' ? '&lector=X' : ''}">${esc(f.secuencia)}</a></td>
+      <td>${esc(f.orden)}</td><td>${esc(f.referencia)}</td><td>${esc(f.lado)}</td>
+      <td class="${f.resultado === 'OK' ? 'ok' : 'mal'}">${esc(f.resultado)}</td>
+      <td title="${esc(f.receta_nombre)}">${esc(f.receta)}</td><td>${f.set == null ? '<span class="sub">–</span>' : esc(f.set)}</td>
+      <td class="num">${f.cuna_nro == null ? '<span class="sub">–</span>' : esc(f.cuna_nro)}</td>
+      <td class="num">${f.total_s == null ? '–' : num(f.total_s, 1) + ' s'}</td><td class="num">${num(f.ciclos)}</td>
+      <td class="num ${f.timeouts ? 'mal' : ''}">${num(f.timeouts)}</td><td class="num ${f.faltantes ? 'mal' : ''}">${num(f.faltantes)}</td>
+      <td class="${f.estado === 'Revisar' ? 'mal' : f.estado === 'OK' ? 'ok' : 'sub'}">${esc(f.estado)}</td>
+      <td class="sub">${esc(f.detalle)}</td></tr>`).join('') + '</table>';
+}
+
+async function bajar(formato, boton) {
+  const txt = boton.textContent;
+  boton.disabled = true; boton.textContent = 'Generando...';
+  error('');
+  try {
+    const r = await fetch(`/api/informe.${formato}?` + params());
+    if (!r.ok) { const d = await r.json(); return error(d.error); }
+    const nombre = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = nombre ? nombre[1] : `informe.${formato}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) {
+    error('No se pudo bajar: ' + e);
+  } finally {
+    boton.disabled = false; boton.textContent = txt;
+  }
+}
+
+$('#bVer').onclick = ver;
+$('#bXlsx').onclick = e => bajar('xlsx', e.target);
+$('#bPdf').onclick = e => bajar('pdf', e.target);
+document.querySelectorAll('.rapidos button').forEach(b => b.onclick = () => { rango(b.dataset.r); ver(); });
+
+// Sets configurados en /admin, para el filtro
+async function cargarSets() {
+  try {
+    const d = await (await fetch('/api/sets')).json();
+    const nros = [...new Set(Object.values(d.recetas || {}))].sort((a, b) => a - b);
+    $('#fSet').querySelector('[value="sin"]').insertAdjacentHTML('beforebegin',
+      nros.map(n => `<option value="${n}">Set ${n}</option>`).join(''));
+  } catch (e) { /* sin sets: queda "Todos" y "Sin set" */ }
+}
+
+// Filtros desde la URL (para compartir el link); si no hay, las ultimas 8 h
+const qs = new URLSearchParams(location.search);
+cargarSets().then(() => { if (qs.get('set')) $('#fSet').value = qs.get('set'); });
+if (qs.get('desde')) {
+  const [df, dh] = qs.get('desde').split('T'), [hf, hh] = (qs.get('hasta') || '').split('T');
+  $('#fDesdeF').value = df; $('#fDesdeH').value = dh || '00:00';
+  $('#fHastaF').value = hf || ''; $('#fHastaH').value = hh || '23:59';
+  $('#fSecDesde').value = qs.get('sec_desde') || ''; $('#fSecHasta').value = qs.get('sec_hasta') || '';
+  $('#fLinea').value = qs.get('linea') || ''; $('#fLector').value = qs.get('lector') || '';
+  $('#fSet').value = qs.get('set') || ''; $('#fRevisar').checked = qs.get('revisar') === '1';
+  ver();
+} else rango('hoy');
+</script>
+</body>
+</html>

@@ -5,7 +5,7 @@ Contexto para agentes que trabajen en esta carpeta. El detalle técnico está en
 ## Qué es
 Log de soldadura de la línea US (PLC 1511T, `DB_LogSold` v1.2 en US1 DB30 y US2 DB28), llevado al servidor siguiendo los lineamientos de `C:\proyectosDev\scadaMtto`:
 - `adquisidor/`: exe (PyInstaller) + watchdog. Hace PLC → buffer SQLite → SQL Server `Mantenimiento.[737d].door_*`. Hoy corre en la laptop con `correr.cmd`; todavía no hay PC de planta.
-- `web/`: Docker en el servidor, puerto 3109. Lee `door_*` y TB-L. No escribe nada.
+- `web/`: Docker en el servidor, puerto 3109. Lee `door_*` y TB-L. Escribe solo `door_set_recetas` (desde `/admin`, con clave).
 - `sql/`: scripts de creación y permisos. **Los corre el usuario, no el agente.**
 
 Viene de la app de pruebas `C:\proyectos\doorNuevo\Proyecto\LogSoldadura\PC` (Docker en la laptop).
@@ -36,15 +36,20 @@ Viene de la app de pruebas `C:\proyectos\doorNuevo\Proyecto\LogSoldadura\PC` (Do
 - **Importación:** primero el SQLite de la laptop, después los CSV.
 - **Heartbeat:** `door_estado.actualizado`. La web avisa si pasan más de 120 s (`ESTADO_MAX_S`).
 - **Puertos:** web 3109; cerrojo de instancia única del adquisidor en 47831.
-- **Variables de entorno:** `LOGSOLD_DB_PASSWORD` y `LOGSOLD_WATCHDOG`.
+- **Variables de entorno:** `LOGSOLD_DB_PASSWORD` y `LOGSOLD_WATCHDOG`. En la web, `ADMIN_USUARIO` / `ADMIN_PASSWORD` (solo en el `.env`).
+- **Usuario SQL:** el mismo de scadaMtto para el adquisidor y la web. Los roles de `sql/03` no se usan (decisión del usuario, 20/12).
+- **Sets de cunas:** `door_set_recetas`; la receta vale para las dos líneas y está en un solo set. Se editan en `/admin`.
+- **Informe:** rango máximo de 31 días, PDF hasta 5000 filas y emparejamiento por bloques (`web/app/emparejar.py`).
 
-## Pendiente (al 20/12/2026)
-1. El usuario corre `sql/01`→`03` y asigna usuarios a `door_escritor` / `door_lector`.
+## Pendiente (al 26/12/2026)
+1. El usuario corre `sql/01`, `02` y `05` (el `03` no se usa) y comprueba los permisos del usuario de scadaMtto.
 2. Importar el historial (`copiar_base.bat` + `importar.cmd`).
 3. Desplegar la web en el servidor (`web/deploy.sh`). No se probó en el servidor.
 4. Correr el adquisidor en la laptop (`release/logSoldadura_v1`, `correr.cmd`).
 5. **Verificar en `/secuencia` el emparejamiento panel → cuna** con una secuencia reciente. Hasta ahora dio 0 porque las secuencias probadas caían en horarios sin log.
 6. PC de planta 24/7: los requisitos están en `README.md`, sección 2.
+7. Probar `/informe` con la TB-L real: medir cuánto tarda un rango largo y confirmar los sets con producción.
+8. Subir el repo a GitHub (privado). Todavía no tiene remoto.
 
 ## Comandos útiles
 ```bash

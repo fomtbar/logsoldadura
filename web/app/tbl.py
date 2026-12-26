@@ -181,3 +181,31 @@ def eventos(c, puesto, ini, fin):
                 for f in cur.fetchall()]
     finally:
         con.close()
+
+
+def eventos_rango(c, puestos, ini, fin):
+    """Soldaduras de los puestos entre ini y fin (datetime, fin excluido), con la secuencia,
+    la orden y el panel de cada una. Todos los lectores (cliente y stock): las cunas del
+    log son fisicas y hay que emparejarlas con todo lo que se soldo. Para /informe."""
+    con, cur = _con(c)
+    try:
+        cur.execute(f"""
+            SELECT ps.ID_Secuencia, ps.Puesto, ps.Fecha, ps.Resultado, ps.Programa,
+                   op.ID_OrdenCliente, op.Secuencia, op.Lector, op.Referencia, op.Mano, op.Posicion
+            FROM dbo.Produccion_Secuencia ps WITH (NOLOCK)
+            JOIN dbo.Orden_Produccion op WITH (NOLOCK) ON op.ID_OrdenProduccion = ps.ID_OrdenProduccion
+            WHERE ps.Puesto IN ({_lista(puestos)}) AND ps.Resultado IS NOT NULL
+              AND ps.Fecha >= %s AND ps.Fecha < %s
+            ORDER BY ps.Fecha, ps.ID_Secuencia""", (ini, fin))
+        out = []
+        for f in cur.fetchall():
+            p = f["Puesto"].strip()
+            out.append({"id_sec": f["ID_Secuencia"], "puesto": p, "linea": c["puestos"].get(p, p),
+                        "fecha": f["Fecha"], "resultado": (f["Resultado"] or "").strip(),
+                        "programa": f["Programa"], "orden": f["ID_OrdenCliente"],
+                        "secuencia": f["Secuencia"], "lector": (f["Lector"] or "").strip(),
+                        "referencia": (f["Referencia"] or "").strip(),
+                        "lado": f"{(f['Mano'] or '').strip()} {(f['Posicion'] or '').strip()}".strip()})
+        return out
+    finally:
+        con.close()

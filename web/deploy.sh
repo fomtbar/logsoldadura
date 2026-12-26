@@ -77,13 +77,15 @@ asistente() {
     LogSoldadura web - configuración inicial
   ================================================
 
-  Las bases viven fuera de Docker. Esta aplicación solo LEE:
+  Las bases viven fuera de Docker. Esta aplicación LEE:
     - Mantenimiento: tablas [737d].door_* (las llena el adquisidor)
-    - TB-L (cliente): página /secuencia, SELECT con NOLOCK
+      y escribe solo door_set_recetas (sets de cunas, desde /admin)
+    - TB-L (cliente): páginas /secuencia e /informe, SELECT con NOLOCK
 
 FIN
     local host puerto base usuario password esquema
     local t_host t_puerto t_base t_usuario t_password puesto1 puesto2 puerto_app rama
+    local a_usuario a_password
 
     echo "  -- Mantenimiento (tablas door_) --"
     host=$(preguntar "IP o nombre del SQL Server" "172.17.132.153")
@@ -95,7 +97,7 @@ FIN
     puerto=$(preguntar "Puerto" "1433")
     base=$(preguntar "Nombre de la base" "Mantenimiento")
     esquema=$(preguntar "Esquema de las tablas door_" "737d")
-    usuario=$(preguntar "Usuario SQL (alcanza con rol door_lector)" "")
+    usuario=$(preguntar "Usuario SQL (el mismo de scadaMtto sirve)" "")
     [[ -n "$usuario" ]] || morir "Hace falta el usuario SQL."
     read -r -s -p "  Contraseña SQL: " password </dev/tty; echo
     [[ -n "$password" ]] || morir "Hace falta la contraseña."
@@ -116,6 +118,11 @@ FIN
     fi
     puesto1=$(preguntar "Puesto de soldadura de US1" "DL02")
     puesto2=$(preguntar "Puesto de soldadura de US2" "DR02")
+
+    echo; echo "  -- Admin de la web (/admin: sets de cunas) --  Enter en la clave para deshabilitarlo"
+    a_usuario=$(preguntar "Usuario admin" "admin")
+    read -r -s -p "  Clave admin: " a_password </dev/tty; echo
+    [[ -n "$a_password" ]] && revisar_clave "$a_password" || gris "  Sin clave: /admin queda deshabilitado."
 
     echo
     puerto_app=$(preguntar "Puerto de la aplicación" "3109")
@@ -142,6 +149,9 @@ TBL_LECTOR=H
 TBL_LECTOR_STOCK=X
 TBL_CICLO=1000
 
+ADMIN_USUARIO=$a_usuario
+ADMIN_PASSWORD=$a_password
+
 APP_PUERTO=$puerto_app
 ESTADO_MAX_S=120
 TZ=America/Argentina/Buenos_Aires
@@ -165,6 +175,10 @@ else
     gris "Usando $ARCHIVO_ENV (--setup para rehacerlo)"
 fi
 sanear_env
+if [[ -z "$(leer_env ADMIN_PASSWORD)" ]]; then
+    rojo "  Sin ADMIN_PASSWORD en el .env: /admin (sets de cunas) queda deshabilitado."
+    gris "  Agregá ADMIN_USUARIO=... y ADMIN_PASSWORD=... a $ARCHIVO_ENV, o corré ./deploy.sh --setup"
+fi
 
 RAMA="${RAMA_FORZADA:-$(leer_env DEPLOY_BRANCH)}"; RAMA="${RAMA:-main}"
 APP_PUERTO="$(leer_env APP_PUERTO)"; APP_PUERTO="${APP_PUERTO:-3109}"
@@ -271,6 +285,11 @@ elif grep -q '"error"' <<<"$SEC"; then
     rojo "    $(head -c 200 <<<"$SEC")"
 else
     verde "  /api/sec/estado responde (TB-L)"
+fi
+if curl -sS "http://localhost:${APP_PUERTO}/api/sets" 2>/dev/null | grep -q '"ok": false'; then
+    rojo "  Falta la tabla door_set_recetas: correr sql/05_sets_door.sql (la columna Set sale vacía)"
+else
+    verde "  /api/sets responde (sets de cunas)"
 fi
 
 # -- [5] Limpieza --------------------------------------------

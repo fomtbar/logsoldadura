@@ -55,6 +55,7 @@
 <header>
   <h1>Trazabilidad por secuencia</h1>
   <a href="/">← Log de soldadura</a>
+  <a href="/informe">Informe →</a>
   <span class="sub" id="hora"></span>
 </header>
 
@@ -89,6 +90,7 @@
 const $ = s => document.querySelector(s);
 const TIMEOUT_MS = 6900;
 let RECETAS = {};
+let SETS = {};
 const hora = f => f ? String(f).replace('T', ' ').slice(0, 19) : '–';
 const ms = v => v == null ? '–' : v.toLocaleString('es-AR');
 const seg = v => v == null ? '–' : (v / 1000).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s';
@@ -115,6 +117,7 @@ async function api(ruta) {
   $('#pEstado').hidden = sin; $('#pBuscar').hidden = sin;
   if (sin) { $('#pDetalle').hidden = true; return null; }
   if (d.recetas) RECETAS = d.recetas;
+  if (d.sets) SETS = d.sets;
   return d;
 }
 
@@ -159,11 +162,12 @@ async function buscar(orden) {
   $('#busSub').textContent = `${tipo} (${cand.lector}) · orden ${d.orden} · ${hora(cand.fecha)}`;
   if (!d.paneles.length) { $('#resultado').innerHTML = '<span class="sub">Esa orden no tiene paneles en los puestos de soldadura.</span>'; return; }
   $('#resultado').innerHTML = `<table><tr><th>Línea</th><th>Puesto</th><th>Lado</th><th>Referencia</th>
-      <th>Resultado</th><th>Receta</th><th>Hora soldadura${lec === 'X' ? '' : ' <span class="demora">(desde la orden)</span>'}</th><th>Log de puntos</th></tr>` +
+      <th>Resultado</th><th>Receta</th><th>Set</th><th>Hora soldadura${lec === 'X' ? '' : ' <span class="demora">(desde la orden)</span>'}</th><th>Log de puntos</th></tr>` +
     d.paneles.map((p, i) => `<tr>
       <td><b>${p.linea}</b></td><td>${p.puesto}</td><td>${p.mano} ${p.posicion}</td><td>${p.referencia}</td>
       <td class="${p.resultado === 'OK' ? 'ok' : p.resultado ? 'mal' : 'sub'}">${p.resultado || 'sin soldar'}</td>
-      <td>${p.resultado ? receta(p.linea, p.programa) : '–'}</td><td>${hora(p.fecha)}${lec === 'X' ? '' : demora(cand.fecha, p.fecha)}</td>
+      <td>${p.resultado ? receta(p.linea, p.programa) : '–'}</td>
+      <td>${p.resultado && SETS[p.programa] != null ? `<b>Set ${SETS[p.programa]}</b>` : '<span class="sub">–</span>'}</td><td>${hora(p.fecha)}${lec === 'X' ? '' : demora(cand.fecha, p.fecha)}</td>
       <td>${p.cuna ? `<button data-i="${i}">ver tiempos</button> <span class="sub" title="diferencia de hora entre el evento del cliente y nuestra cuna">(${p.cuna.dif_s > 0 ? '+' : ''}${p.cuna.dif_s} s)</span>
           ${p.cuna.timeouts ? `<span class="mal">${p.cuna.timeouts} TO</span>` : ''} ${p.cuna.faltantes ? `<span class="mal">${p.cuna.faltantes} falt.</span>` : ''}`
           : p.resultado ? '<span class="sub">no encontrada</span>' : ''}</td></tr>`).join('') + '</table>';

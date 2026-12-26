@@ -4,21 +4,27 @@ Es la web de la app de pruebas (LogSoldadura/PC/logsold.py) sin el lector del PL
 los datos los pone el adquisidor de planta en Mantenimiento.[737d].door_*.
 
 SOLO LECTURA en todas las bases:
-  - Mantenimiento: SELECT sobre door_* (consultas.py)
+  - Mantenimiento: SELECT sobre door_* (consultas.py). Unica excepcion: door_set_recetas,
+    que se edita desde /admin (usuario y clave de ADMIN_USUARIO / ADMIN_PASSWORD).
   - TB-L (cliente): SELECT con NOLOCK (tbl.py), igual que siempre
 
 Configuracion por variables de entorno (infraestructura/.env, lo arma deploy.sh).
 """
+import base64
+import hmac
 import json
 import logging
 import os
 import sys
-from datetime import datetime
+import time
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import analisis
 import consultas as cq
+import emparejar
+import informe
 import tbl
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -30,41 +36,18 @@ log = logging.getLogger("logsoldweb")
 
 TBL = tbl.cargar_config()
 
+# Admin (/admin: sets de cunas). Sin ADMIN_PASSWORD en el .env, el admin queda deshabilitado.
+ADMIN_USUARIO = os.environ.get("ADMIN_USUARIO", "admin").strip() or "admin"
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+MAX_FILAS_PANTALLA = 3000     # el resto se ve en el Excel
+
 PAGINAS = {"/": "index.html", "/index.html": "index.html",
            "/analisis": "analisis.html", "/analisis.html": "analisis.html",
-           "/secuencia": "secuencia.html", "/secuencia.html": "secuencia.html"}
+           "/secuencia": "secuencia.html", "/secuencia.html": "secuencia.html",
+           "/informe": "informe.html", "/informe.html": "informe.html"}
 
 
-# Emparejar soldaduras del cliente con cunas de nuestro log (copiado de logsold.py).
-# No alcanza con "la mas cercana en hora": la misma receta se repite cada auto (~1,5-2 min)
-# y nuestra hora sale 0..2 min despues que la del cliente. Se alinean las dos listas de
-# recetas en orden (como un diff): pares con la misma receta y nuestra hora entre
-# -60 s y +240 s de la del cliente. Asi faltantes (receta 19, cortes) no corren el resto.
-DT_MIN, DT_MAX = -60, 240
-from datetime import timedelta  # noqa: E402
 VENTANA = timedelta(minutes=20)
-
-
-def _alinear(ev, cu):
-    """LCS entre eventos del cliente y cunas. Devuelve {indice_evento: indice_cuna}."""
-    n, m = len(ev), len(cu)
-    ok = lambda i, j: (ev[i]["programa"] == cu[j]["receta"]
-                       and DT_MIN <= (cu[j]["t"] - ev[i]["t"]).total_seconds() <= DT_MAX)
-    L = [[0] * (m + 1) for _ in range(n + 1)]
-    for i in range(n - 1, -1, -1):
-        for j in range(m - 1, -1, -1):
-            L[i][j] = L[i + 1][j + 1] + 1 if ok(i, j) else max(L[i + 1][j], L[i][j + 1])
-    par, i, j = {}, 0, 0
-    while i < n and j < m:
-        if ok(i, j) and L[i][j] == L[i + 1][j + 1] + 1:
-            par[i] = j
-            i += 1
-            j += 1
-        elif L[i + 1][j] >= L[i][j + 1]:
-            i += 1
-        else:
-            j += 1
-    return par, len(par)
 
 
 def cuna_del_evento(b, linea, puesto, id_sec, fecha):
@@ -77,12 +60,12 @@ def cuna_del_evento(b, linea, puesto, id_sec, fecha):
         e["t"] = e["fecha"]
     filas = b.q(f"""SELECT c.id, {cq.FECHA} f, c.receta, c.timeouts, c.faltantes FROM {cq.T_CUNAS} c WITH (NOLOCK)
                     WHERE c.linea = %s AND {cq.FECHA} BETWEEN %s AND %s ORDER BY {cq.FECHA}, c.id""",
-                [linea, t - VENTANA, t + VENTANA + timedelta(seconds=DT_MAX)])
+                [linea, t - VENTANA, t + VENTANA + timedelta(seconds=emparejar.DT_MAX)])
     cu = [{"id": r["id"], "t": r["f"], "receta": r["receta"],
            "timeouts": r["timeouts"], "faltantes": r["faltantes"]} for r in filas]
     if not ev or not cu:
         return None
-    par, n_par = _alinear(ev, cu)
+    par, n_par = emparejar.alinear(ev, cu)
     k = next((i for i, e in enumerate(ev) if e["id_sec"] == id_sec), None)
     if k is None or k not in par:
         return None
@@ -111,10 +94,95 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, obj, codigo=200):
         self._enviar(codigo, json.dumps(obj, ensure_ascii=False, default=str))
 
+    # ---------- admin: HTTP Basic (el navegador pide usuario y clave) ----------
+    def _admin_ok(self):
+        """True si mando usuario y clave correctos. Si no, ya respondio (401/503)."""
+        if not ADMIN_PASSWORD:
+            self._json({"error": "admin deshabilitado: falta ADMIN_PASSWORD en infraestructura/.env"}, 503)
+            return False
+        h = self.headers.get("Authorization", "")
+        if h.startswith("Basic "):
+            try:
+                usr, _, clave = base64.b64decode(h[6:]).decode("utf-8").partition(":")
+            except Exception:
+                usr, clave = "", ""
+            if (hmac.compare_digest(usr.encode(), ADMIN_USUARIO.encode())
+                    and hmac.compare_digest(clave.encode(), ADMIN_PASSWORD.encode())):
+                return True
+            log.warning("admin: clave incorrecta desde %s", self.client_address[0])
+            time.sleep(1)          # frena intentos a ciegas
+        self._enviar(401, '{"error":"usuario o clave incorrectos"}', extra={
+            "WWW-Authenticate": 'Basic realm="LogSoldadura admin", charset="UTF-8"'})
+        return False
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        try:
+            if u.path != "/api/admin/sets":
+                return self._enviar(404, '{"error":"no existe"}')
+            if not self._admin_ok():
+                return
+            largo = int(self.headers.get("Content-Length", "0"))
+            if not 0 < largo <= 20000:
+                return self._json({"error": "pedido vacio o demasiado grande"}, 400)
+            datos = json.loads(self.rfile.read(largo))
+            por_set = {int(k): [int(r) for r in v] for k, v in datos["sets"].items()}
+            with cq.Base() as b:
+                n = cq.guardar_sets(b, por_set, ADMIN_USUARIO)
+            log.info("admin: sets guardados (%d recetas) desde %s", n, self.client_address[0])
+            return self._json({"ok": True, "recetas": n})
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            return self._json({"error": f"datos invalidos: {e}"}, 400)
+        except cq.SinBase as e:
+            log.error("base Mantenimiento: %s", e)
+            self._json({"error": f"sin conexion a la base: {e}"}, 503)
+        except Exception as e:
+            log.exception("web: POST %s", self.path)
+            self._json({"error": str(e)}, 500)
+
+    def _informe(self, q, formato):
+        try:
+            f = informe.filtros(q)
+            with cq.Base() as b:
+                d = informe.generar(b, TBL, f)
+            if formato == "xlsx":
+                datos, tipo = informe.excel(d), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            elif formato == "pdf":
+                datos, tipo = informe.pdf(d), "application/pdf"
+            else:
+                d["mostradas"] = min(len(d["filas"]), MAX_FILAS_PANTALLA)
+                d["filas"] = d["filas"][:MAX_FILAS_PANTALLA]
+                return self._json(d)
+        except informe.ErrorFiltro as e:
+            return self._json({"error": str(e)}, 400)
+        except tbl.SinConexion as e:
+            return self._json({"sin_conexion": True, "error": str(e)}, 503)
+        nombre = f"informe_soldadura_{f['desde']:%Y%m%d}_{f['hasta'] - timedelta(seconds=1):%Y%m%d}.{formato}"
+        return self._enviar(200, datos, tipo, {"Content-Disposition": f'attachment; filename="{nombre}"'})
+
     def do_GET(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
+            if u.path in ("/admin", "/admin.html"):
+                if not self._admin_ok():
+                    return
+                with open(os.path.join(AQUI, "web", "admin.html"), "rb") as f:
+                    return self._enviar(200, f.read(), "text/html; charset=utf-8")
+            if u.path == "/api/admin/sets":
+                if not self._admin_ok():
+                    return
+                with cq.Base() as b:
+                    return self._json({"sets": cq.sets(b), "recetas": cq.recetas(b)})
+            if u.path == "/api/sets":
+                with cq.Base() as b:
+                    return self._json(cq.sets(b))
+            if u.path == "/api/informe":
+                return self._informe(q, "json")
+            if u.path == "/api/informe.xlsx":
+                return self._informe(q, "xlsx")
+            if u.path == "/api/informe.pdf":
+                return self._informe(q, "pdf")
             if u.path in PAGINAS:
                 with open(os.path.join(AQUI, "web", PAGINAS[u.path]), "rb") as f:
                     return self._enviar(200, f.read(), "text/html; charset=utf-8")
@@ -145,6 +213,7 @@ class Handler(BaseHTTPRequestHandler):
                     except tbl.SinConexion as e:
                         return self._json({"sin_conexion": True, "error": str(e)})
                     res["recetas"] = cq.recetas(b)
+                    res["sets"] = cq.sets(b)["recetas"]
                 return self._json(res)
             if u.path == "/api/analisis/fuentes":
                 # En el servidor la unica fuente es la base. Los CSV viejos se importan
@@ -196,9 +265,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     srv = ThreadingHTTPServer(("0.0.0.0", PUERTO), Handler)
-    log.info("Web LogSoldadura en el puerto %d (base %s/%s, esquema %s, TB-L %s)", PUERTO,
+    log.info("Web LogSoldadura en el puerto %d (base %s/%s, esquema %s, TB-L %s, admin %s)", PUERTO,
              os.environ.get("DB_HOST"), os.environ.get("DB_NOMBRE"), cq.ESQUEMA,
-             TBL["servidor"] if TBL else "sin configurar")
+             TBL["servidor"] if TBL else "sin configurar",
+             "habilitado" if ADMIN_PASSWORD else "deshabilitado (falta ADMIN_PASSWORD)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin - sets de cunas</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --txt: #1d2330; --sub: #5d6677; --linea: #dde1e8;
+    --acento: #1f6feb; --ok: #1a7f37; --mal: #cf222e; --aviso: #b26b00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--txt); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--panel);
+           border-bottom: 1px solid var(--linea); flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; }
+  header a { color: var(--acento); text-decoration: none; font-weight: 600; }
+  main { padding: 16px 20px; display: grid; gap: 16px; max-width: 1000px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; padding: 14px 16px; }
+  .panel h2 { font-size: 15px; margin: 0 0 10px; }
+  .panel h2 small { font-weight: normal; color: var(--sub); }
+  input, button { font: inherit; padding: 5px 8px; border: 1px solid var(--linea); border-radius: 6px; background: #fff; }
+  button { cursor: pointer; }
+  button.prim { background: var(--acento); color: #fff; border-color: var(--acento); }
+  .set { display: grid; grid-template-columns: 70px 1fr auto; gap: 10px; align-items: center; margin-bottom: 8px; }
+  .set b { font-size: 15px; }
+  .set input { width: 100%; font-family: Consolas, monospace; }
+  .nombres { color: var(--sub); font-size: 12px; grid-column: 2 / 4; margin-top: -4px; }
+  .msg { font-weight: 600; margin-left: 10px; }
+  .ok { color: var(--ok); } .mal { color: var(--mal); } .aviso { color: var(--aviso); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 4px 8px; border-bottom: 1px solid var(--linea); text-align: left; font-size: 13px; }
+  th { color: var(--sub); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Admin · sets de cunas</h1>
+  <a href="/">← Log de soldadura</a>
+  <a href="/secuencia">Secuencia</a>
+  <a href="/informe">Informe</a>
+</header>
+
+<main>
+  <div id="sinTabla" class="panel aviso" hidden>
+    Falta la tabla <b>door_set_recetas</b>: hay que correr <b>sql/05_sets_door.sql</b> en Mantenimiento.
+    Hasta entonces no se puede guardar.
+  </div>
+
+  <section class="panel">
+    <h2>Recetas de cada set <small>números de receta separados por espacio o coma · valen para US1 y US2 · cada receta en un solo set</small></h2>
+    <div id="sets"></div>
+    <div style="margin-top:12px">
+      <button id="bAgregar">+ Agregar set</button>
+      <button id="bGuardar" class="prim">Guardar</button>
+      <span id="msg" class="msg"></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Recetas conocidas <small>de door_recetas, para orientarse</small></h2>
+    <div id="recetas"></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => v == null ? '' : String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let RECETAS = {};
+// Con origin: si se entro con usuario:clave@ en la URL, fetch rechaza rutas relativas
+const API = location.origin + '/api/admin/sets';
+
+function nombres(lista) {
+  // Nombre de cada receta en cada linea, para confirmar que el set tiene sentido
+  return lista.map(r => {
+    const n = ['US1', 'US2'].map(l => (RECETAS[l] || {})[r] ? `${l}: ${(RECETAS[l] || {})[r]}` : '').filter(Boolean);
+    return `<b>${r}</b> ${n.length ? esc(n.join(' / ')) : '<span class="mal">sin nombre</span>'}`;
+  }).join(' · ');
+}
+
+function leer(txt) {
+  return txt.split(/[\s,;]+/).filter(Boolean);
+}
+
+function fila(nro, recs) {
+  const d = document.createElement('div');
+  d.className = 'set';
+  d.dataset.nro = nro;
+  d.innerHTML = `<b>Set ${nro}</b><input value="${esc(recs.join(' '))}" placeholder="ej. 12 20 14">
+    <button title="Quitar el set (se aplica al guardar)">Quitar</button><div class="nombres"></div>`;
+  const inp = d.querySelector('input'), nom = d.querySelector('.nombres');
+  const refrescar = () => { nom.innerHTML = nombres(leer(inp.value)); };
+  inp.oninput = refrescar;
+  d.querySelector('button').onclick = () => d.remove();
+  refrescar();
+  $('#sets').appendChild(d);
+}
+
+async function cargar() {
+  const r = await fetch(API);
+  const d = await r.json();
+  if (!r.ok) { $('#msg').className = 'msg mal'; $('#msg').textContent = d.error; return; }
+  RECETAS = d.recetas;
+  $('#sinTabla').hidden = d.sets.ok;
+  $('#bGuardar').disabled = !d.sets.ok;
+  const por = {};
+  for (const [rec, s] of Object.entries(d.sets.recetas)) (por[s] = por[s] || []).push(+rec);
+  $('#sets').innerHTML = '';
+  const nros = Object.keys(por).map(Number).sort((a, b) => a - b);
+  for (const n of (nros.length ? nros : [1, 2])) fila(n, (por[n] || []).sort((a, b) => a - b));
+  $('#recetas').innerHTML = '<table><tr><th>Línea</th><th>Receta</th><th>Nombre</th><th>Set</th></tr>' +
+    Object.entries(RECETAS).flatMap(([l, rs]) => Object.entries(rs).map(([n, nom]) =>
+      `<tr><td>${esc(l)}</td><td>${esc(n)}</td><td>${esc(nom)}</td><td>${d.sets.recetas[n] ?? '<span class="aviso">–</span>'}</td></tr>`)).join('') + '</table>';
+}
+
+async function guardar() {
+  const sets = {};
+  for (const d of document.querySelectorAll('#sets .set')) {
+    const recs = leer(d.querySelector('input').value);
+    const malas = recs.filter(x => !/^\d{1,3}$/.test(x));
+    if (malas.length) { $('#msg').className = 'msg mal'; $('#msg').textContent = `Set ${d.dataset.nro}: "${malas.join(' ')}" no es un número de receta`; return; }
+    sets[d.dataset.nro] = recs.map(Number);
+  }
+  $('#msg').className = 'msg'; $('#msg').textContent = 'Guardando...';
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sets }) });
+  const d = await r.json();
+  if (!r.ok) { $('#msg').className = 'msg mal'; $('#msg').textContent = d.error; return; }
+  $('#msg').className = 'msg ok'; $('#msg').textContent = `Guardado: ${d.recetas} recetas.`;
+  cargar();
+}
+
+$('#bAgregar').onclick = () => {
+  const usados = [...document.querySelectorAll('#sets .set')].map(d => +d.dataset.nro);
+  fila(usados.length ? Math.max(...usados) + 1 : 1, []);
+};
+$('#bGuardar').onclick = guardar;
+cargar();
+</script>
+</body>
+</html>
